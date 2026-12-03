@@ -11,6 +11,7 @@ import { fetchMatches } from '../../services/api/matchesApi';
 import { fetchMyPlayerProfileApi } from '../../services/api/playersApi';
 import { fetchTeams } from '../../services/api/teamsApi';
 import { fetchTournaments } from '../../services/api/tournamentsApi';
+import { fetchLiveScore } from '../../services/api/scoringApi';
 import { fetchExternalMatchesApi } from '../../services/api/externalCricketApi';
 import '../../styles/home.css';
 import '../../styles/matches.css';
@@ -131,7 +132,29 @@ export default function Matches() {
             crestTheme: 'navy',
           },
         }));
-        if (active) setMatches(items);
+        const liveHydrated = await Promise.all(
+          items.map(async (item) => {
+            if (item.status !== 'Live') return item;
+            try {
+              const ls = await fetchLiveScore(item.id);
+              if (ls && ls.battingTeamName) {
+                return {
+                  ...item,
+                  innings: {
+                    battingTeamName: ls.battingTeamName,
+                    runs: ls.totalRuns ?? 0,
+                    wickets: ls.totalWickets ?? 0,
+                    legalBalls: ls.totalLegalBalls ?? 0,
+                  },
+                };
+              }
+            } catch {
+              // Keep card without score if innings not started
+            }
+            return item;
+          })
+        );
+        if (active) setMatches(liveHydrated);
       } catch (err) {
         if (active) {
           setError(err.normalizedMessage || 'Failed to load matches from backend.');

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, BarChart3, Calendar, Clock, MapPin, Radio, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { resolveUploadUrl } from '../../services/api/userProfileApi';
 import { formatOvers } from '../../utils/cricketConstants';
 import '../../styles/components.css';
 import '../../styles/matches.css';
@@ -62,8 +63,14 @@ export default function MatchCard({ match }) {
             className={`match-card__team-logo team-card__crest--${team1.crestTheme || 'emerald'}`}
             aria-hidden="true"
           >
-            {team1.logoUrl ? (
-              <img src={team1.logoUrl} alt={`${team1.name} logo`} />
+            {resolveUploadUrl(team1.logoUrl) ? (
+              <img
+                src={resolveUploadUrl(team1.logoUrl)}
+                alt={`${team1.name} logo`}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
             ) : (
               team1.shortCode
             )}
@@ -80,8 +87,14 @@ export default function MatchCard({ match }) {
             className={`match-card__team-logo team-card__crest--${team2.crestTheme || 'navy'}`}
             aria-hidden="true"
           >
-            {team2.logoUrl ? (
-              <img src={team2.logoUrl} alt={`${team2.name} logo`} />
+            {resolveUploadUrl(team2.logoUrl) ? (
+              <img
+                src={resolveUploadUrl(team2.logoUrl)}
+                alt={`${team2.name} logo`}
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
             ) : (
               team2.shortCode
             )}
