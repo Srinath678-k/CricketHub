@@ -1,0 +1,265 @@
+/* ==========================================================================
+   Live Scoreboard, Ball Controls & Commentary Styles
+   ========================================================================== */
+
+.scoreboard-banner {
+  background:
+    radial-gradient(circle at top right, rgba(22, 163, 74, 0.22), transparent 48%),
+    linear-gradient(135deg, #111C2E 0%, #09101D 100%);
+  border: 1px solid var(--border-accent);
+  border-radius: 20px;
+  padding: 2rem;
+  box-shadow: 0 24px 54px -18px rgba(0, 0, 0, 0.78), var(--shadow-glow);
+  margin-bottom: 1.75rem;
+}
+
+.scoreboard-banner__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.35rem;
+}
+
+.scoreboard-banner__teams {
+  font-size: 0.96rem;
+  color: var(--text-muted);
+}
+
+.scoreboard-banner__teams strong {
+  color: var(--text-main);
+}
+
+.scoreboard-main-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding-bottom: 1.35rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.scoreboard-score {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-main);
+}
+
+.scoreboard-overs {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--accent-secondary);
+  margin-top: 0.45rem;
+}
+
+.scoreboard-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.scoreboard-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.scoreboard-metric__label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.scoreboard-metric__val {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+/* Recent Balls Strip */
+.recent-balls-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  padding-top: 1.25rem;
+}
+
+.recent-balls-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 0.35rem;
+}
+
+.ball-chip {
+  min-width: 34px;
+  height: 34px;
+  padding-inline: 0.45rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  background-color: rgba(148, 163, 184, 0.14);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+}
+
+.ball-chip--boundary {
+  background-color: rgba(22, 163, 74, 0.28);
+  border-color: var(--accent-secondary);
+  color: var(--accent-secondary);
+}
+
+.ball-chip--wicket {
+  background-color: rgba(239, 68, 68, 0.26);
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #FCA5A5;
+}
+
+.ball-chip--extra {
+  background-color: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #FCD34D;
+}
+
+/* Scoring Control Panel */
+.scoring-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.ball-controls-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.ball-controls-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.ball-btn {
+  height: 48px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 700;
+  background-color: var(--bg-primary);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  transition: transform var(--transition-fast), border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.ball-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--border-accent);
+  background-color: rgba(22, 163, 74, 0.16);
+}
+
+.ball-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ball-btn--boundary {
+  border-color: rgba(132, 204, 22, 0.4);
+  color: var(--accent-secondary);
+}
+
+.ball-btn--extra {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #FCD34D;
+}
+
+.ball-btn--wicket {
+  background-color: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #FCA5A5;
+}
+
+.ball-btn--wicket:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.28);
+  border-color: #EF4444;
+}
+
+/* Commentary Feed */
+.commentary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.commentary-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+.commentary-item__over {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--accent-secondary);
+  min-width: 36px;
+}
+
+.commentary-item__text {
+  font-size: 0.9rem;
+  color: #E2E8F0;
+}
+
+@media (max-width: 960px) {
+  .scoring-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .ball-controls-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+
+  .ball-btn {
+    min-height: 54px;
+    font-size: 1rem;
+    touch-action: manipulation;
+  }
+
+  .scoreboard-banner {
+    padding: 1.2rem 1rem;
+    border-radius: 16px;
+  }
+
+  .scoreboard-main-row {
+    gap: 1rem;
+  }
+
+  .scoreboard-metrics {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.9rem;
+  }
+}

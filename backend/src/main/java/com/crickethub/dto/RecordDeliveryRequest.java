@@ -1,0 +1,25 @@
+package com.crickethub.dto;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
+public record RecordDeliveryRequest(
+    @Min(0)
+    @Max(6)
+    Integer runsScored,
+
+    String extraType, // NONE, WIDE, NO_BALL, BYE, LEG_BYE
+
+    @Min(0)
+    @Max(6)
+    Integer extraRuns,
+
+    boolean wicket,
+    String wicketType, // BOWLED, CAUGHT, LBW, RUN_OUT, STUMPED, HIT_WICKET
+    Long dismissedPlayerId,
+    Long nextBatterId,
+    Long nextBowlerId,
+    Integer expectedSequenceNumber,
+    String commentary
+) {
+}

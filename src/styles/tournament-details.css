@@ -1,0 +1,112 @@
+/* ==========================================================================
+   Tournament Details, Fixtures & Registration Styles
+   ========================================================================== */
+
+.tournament-banner {
+  position: relative;
+  border-radius: 20px;
+  padding: 2.25rem;
+  background:
+    radial-gradient(circle at top right, rgba(132, 204, 22, 0.18), transparent 45%),
+    radial-gradient(circle at bottom left, rgba(22, 163, 74, 0.2), transparent 50%),
+    linear-gradient(135deg, #111C2E 0%, #09101D 100%);
+  border: 1px solid var(--border-accent);
+  box-shadow: var(--shadow-card);
+  margin-bottom: 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.tournament-banner__left {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+  max-width: 760px;
+}
+
+.tournament-banner__logo {
+  width: 82px;
+  height: 82px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.5rem;
+  color: #ffffff;
+  border: 2px solid rgba(132, 204, 22, 0.35);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tournament-banner__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tournament-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.fixture-card-row {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.fixture-card-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.fixture-card-row__stage {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-secondary);
+}
+
+.fixture-card-row__teams {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.fixture-card-row__meta {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.fixture-card-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .tournament-banner {
+    padding: 1.5rem;
+  }
+
+  .tournament-banner__left {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

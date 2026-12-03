@@ -1,0 +1,218 @@
+package com.crickethub.service;
+
+import com.crickethub.dto.MatchRequest;
+import com.crickethub.dto.MatchSummaryDto;
+import com.crickethub.dto.PagedResponse;
+import com.crickethub.entity.Match;
+import com.crickethub.entity.Team;
+import com.crickethub.entity.Tournament;
+import com.crickethub.entity.User;
+import com.crickethub.exception.ResourceNotFoundException;
+import com.crickethub.repository.MatchRepository;
+import com.crickethub.repository.TeamRepository;
+import com.crickethub.repository.TournamentRepository;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class MatchService {
+
+    private final MatchRepository matchRepository;
+    private final TeamRepository teamRepository;
+    private final TournamentRepository tournamentRepository;
+    private final AccessControlService accessControl;
+
+    public MatchService(
+        MatchRepository matchRepository,
+        TeamRepository teamRepository,
+        TournamentRepository tournamentRepository,
+        AccessControlService accessControl
+    ) {
+        this.matchRepository = matchRepository;
+        this.teamRepository = teamRepository;
+        this.tournamentRepository = tournamentRepository;
+        this.accessControl = accessControl;
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<MatchSummaryDto> getMatches(
+        String search,
+        String status,
+        String format,
+        Long tournamentId,
+        Long teamId,
+        LocalDate matchDate,
+        int page,
+        int size,
+        String sortBy,
+        String sortDir
+    ) {
+        Sort sort = sortDir.equalsIgnoreCase("desc")
+            ? Sort.by(sortBy).descending()
+            : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(50, Math.max(1, size)), sort);
+
+        Specification<Match> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (search != null && !search.isBlank()) {
+                String pattern = "%" + search.trim().toLowerCase() + "%";
+                predicates.add(cb.or(
+                    cb.like(cb.lower(root.get("venue")), pattern),
+                    cb.like(cb.lower(root.get("team1").get("name")), pattern),
+                    cb.like(cb.lower(root.get("team2").get("name")), pattern)
+                ));
+            }
+            if (status != null && !status.isBlank()) {
+                predicates.add(cb.equal(cb.lower(root.get("status")), status.trim().toLowerCase()));
+            }
+            if (format != null && !format.isBlank()) {
+                predicates.add(cb.equal(cb.lower(root.get("format")), format.trim().toLowerCase()));
+            }
+            if (tournamentId != null) {
+                predicates.add(cb.equal(root.get("tournament").get("id"), tournamentId));
+            }
+            if (teamId != null) {
+                predicates.add(cb.or(
+                    cb.equal(root.get("team1").get("id"), teamId),
+                    cb.equal(root.get("team2").get("id"), teamId)
+                ));
+            }
+            if (matchDate != null) {
+                predicates.add(cb.equal(root.get("matchDate"), matchDate));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<MatchSummaryDto> pageData = matchRepository.findAll(spec, pageable).map(this::toDto);
+        return PagedResponse.from(pageData);
+    }
+
+    @Transactional(readOnly = true)
+    public MatchSummaryDto getMatchById(Long id) {
+        Match match = matchRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + id));
+        return toDto(match);
+    }
+
+    @Transactional
+    public MatchSummaryDto createMatch(MatchRequest req) {
+        return createMatch(req, null);
+    }
+
+    @Transactional
+    public MatchSummaryDto createMatch(MatchRequest req, Authentication authentication) {
+        Match match = new Match();
+        applyRequest(match, req);
+        User creator = accessControl.resolveOptionalUser(authentication);
+        if (creator != null) {
+            match.setCreatedBy(creator);
+        }
+        return toDto(matchRepository.save(match));
+    }
+
+    @Transactional
+    public MatchSummaryDto updateMatch(Long id, MatchRequest req) {
+        return updateMatch(id, req, null);
+    }
+
+    @Transactional
+    public MatchSummaryDto updateMatch(Long id, MatchRequest req, Authentication authentication) {
+        Match match = matchRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + id));
+        if (authentication != null) {
+            accessControl.assertMatchScoringAuthorized(match, authentication);
+        }
+        applyRequest(match, req);
+        return toDto(matchRepository.save(match));
+    }
+
+    @Transactional
+    public void deleteMatch(Long id) {
+        deleteMatch(id, null);
+    }
+
+    @Transactional
+    public void deleteMatch(Long id, Authentication authentication) {
+        Match match = matchRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + id));
+        if (authentication != null) {
+            accessControl.assertMatchScoringAuthorized(match, authentication);
+        }
+        matchRepository.delete(match);
+    }
+
+    private void applyRequest(Match match, MatchRequest req) {
+        if (req.team1Id().equals(req.team2Id())) {
+            throw new IllegalArgumentException("Team 1 and Team 2 cannot be the same team");
+        }
+
+        Team team1 = teamRepository.findById(req.team1Id())
+            .orElseThrow(() -> new ResourceNotFoundException("Team 1 not found with id: " + req.team1Id()));
+        Team team2 = teamRepository.findById(req.team2Id())
+            .orElseThrow(() -> new ResourceNotFoundException("Team 2 not found with id: " + req.team2Id()));
+
+        Tournament tournament = null;
+        if (req.tournamentId() != null) {
+            tournament = tournamentRepository.findById(req.tournamentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + req.tournamentId()));
+        }
+
+        match.setMatchTitle(req.matchTitle() != null && !req.matchTitle().isBlank()
+            ? req.matchTitle().trim()
+            : team1.getName() + " vs " + team2.getName());
+        match.setTeam1(team1);
+        match.setTeam2(team2);
+        match.setTournament(tournament);
+        match.setMatchDate(req.matchDate());
+        match.setMatchTime(req.matchTime().trim());
+        match.setVenue(req.venue().trim());
+        match.setFormat(req.format().trim());
+        match.setOvers(req.overs() != null ? req.overs() : 20);
+        match.setStatus(req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase() : "UPCOMING");
+        match.setTossWinner(req.tossWinner());
+        match.setTossDecision(req.tossDecision());
+        match.setResultSummary(req.resultSummary());
+        match.setWinningTeamName(req.winningTeamName());
+        match.setDescription(req.description());
+    }
+
+    public MatchSummaryDto toDto(Match m) {
+        return new MatchSummaryDto(
+            m.getId(),
+            m.getMatchTitle() != null ? m.getMatchTitle() : m.getTeam1().getName() + " vs " + m.getTeam2().getName(),
+            m.getTeam1().getId(),
+            m.getTeam1().getName(),
+            m.getTeam1().getShortCode(),
+            m.getTeam1().getCaptain() != null ? m.getTeam1().getCaptain().getId() : null,
+            m.getTeam2().getId(),
+            m.getTeam2().getName(),
+            m.getTeam2().getShortCode(),
+            m.getTeam2().getCaptain() != null ? m.getTeam2().getCaptain().getId() : null,
+            m.getCreatedBy() != null ? m.getCreatedBy().getId() : null,
+            m.getTournament() != null ? m.getTournament().getId() : null,
+            m.getTournament() != null ? m.getTournament().getName() : null,
+            m.getFormat(),
+            m.getOvers(),
+            m.getMatchDate(),
+            m.getMatchTime(),
+            m.getVenue(),
+            m.getStatus(),
+            m.getTossWinner(),
+            m.getTossDecision(),
+            m.getResultSummary(),
+            m.getWinningTeamName(),
+            m.getDescription()
+        );
+    }
+}

@@ -1,0 +1,88 @@
+/* ==========================================================================
+   Tournament Points Table & NRR Styles
+   ========================================================================== */
+
+.points-table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.points-table {
+  width: 100%;
+  border-collapse: collapse;
+  background-color: var(--bg-primary);
+  font-size: 0.9rem;
+}
+
+.points-table th,
+.points-table td {
+  padding: 0.85rem 0.95rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.points-table th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  background-color: rgba(17, 28, 46, 0.82);
+}
+
+.points-table th.num,
+.points-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.points-table tbody tr:hover {
+  background-color: rgba(22, 163, 74, 0.06);
+}
+
+.points-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.points-pos {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--accent-secondary);
+}
+
+.points-team-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 600;
+}
+
+.points-team-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.points-total {
+  font-family: var(--font-display);
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.nrr-positive {
+  color: var(--accent-secondary);
+  font-weight: 600;
+}
+
+.nrr-negative {
+  color: #FCA5A5;
+  font-weight: 600;
+}

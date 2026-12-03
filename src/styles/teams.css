@@ -1,0 +1,366 @@
+/* ==========================================================================
+   Teams Discovery, Team Details, Create Team & Membership Styles
+   ========================================================================== */
+
+/* Filter & Search Toolbar */
+.teams-toolbar {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 1.35rem;
+  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.teams-filter-grid {
+  display: grid;
+  grid-template-columns: 1.8fr 1fr 1fr 1fr auto;
+  gap: 0.85rem;
+  align-items: center;
+}
+
+.teams-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.teams-search-icon {
+  position: absolute;
+  left: 0.9rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.teams-search-input {
+  width: 100%;
+  height: 44px;
+  padding: 0.65rem 1rem 0.65rem 2.6rem;
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.93rem;
+}
+
+.teams-search-input:focus,
+.teams-filter-select:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.teams-filter-select {
+  height: 44px;
+  padding: 0.55rem 0.85rem;
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.teams-toolbar__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+/* Team Card Extensions */
+.team-card__crest img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.team-card__captain {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: #CBD5E1;
+}
+
+.team-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+/* Empty Results */
+.empty-state {
+  background-color: var(--bg-secondary);
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+  border-radius: var(--radius-lg);
+  padding: 3.25rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.empty-state__icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background-color: rgba(22, 163, 74, 0.14);
+  border: 1px solid var(--border-accent);
+  color: var(--accent-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-state__title {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.empty-state__desc {
+  color: var(--text-muted);
+  max-width: 46ch;
+  font-size: 0.94rem;
+}
+
+/* Team Details Page */
+.team-hero {
+  background: linear-gradient(135deg, var(--bg-secondary) 0%, #0D1626 100%);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.team-hero__left {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+}
+
+.team-hero__logo {
+  width: 84px;
+  height: 84px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.6rem;
+  color: #ffffff;
+  border: 2px solid rgba(132, 204, 22, 0.35);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.team-hero__logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.team-hero__title {
+  font-size: clamp(1.55rem, 3vw, 2.2rem);
+  font-weight: 800;
+}
+
+.team-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 0.45rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.team-hero__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Tabs */
+.team-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.team-tab {
+  padding: 0.6rem 1.15rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  transition: color var(--transition-fast), background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.team-tab:hover {
+  color: var(--text-main);
+  background-color: rgba(248, 250, 252, 0.05);
+}
+
+.team-tab--active {
+  color: var(--text-main);
+  background-color: rgba(22, 163, 74, 0.18);
+  border-color: var(--border-accent);
+}
+
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.member-card {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.member-card__avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  color: #0B1220;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.member-card__name {
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.member-card__role {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* Request Cards (My Teams & Captain Queue) */
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.request-row {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.request-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.request-row__title {
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.request-row__meta {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+}
+
+.request-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.28rem 0.72rem;
+  border-radius: var(--radius-pill);
+}
+
+.status-pill--pending {
+  background-color: rgba(245, 158, 11, 0.14);
+  color: #FCD34D;
+  border: 1px solid rgba(245, 158, 11, 0.32);
+}
+
+.status-pill--accepted {
+  background-color: rgba(22, 163, 74, 0.16);
+  color: var(--accent-secondary);
+  border: 1px solid rgba(132, 204, 22, 0.3);
+}
+
+.status-pill--rejected {
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #FCA5A5;
+  border: 1px solid rgba(239, 68, 68, 0.32);
+}
+
+@media (max-width: 1024px) {
+  .teams-filter-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .teams-filter-grid,
+  .roster-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .team-hero {
+    padding: 1.35rem;
+  }
+
+  .team-hero__left {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

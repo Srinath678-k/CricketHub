@@ -1,0 +1,17 @@
+package com.crickethub.entity;
+
+public enum NotificationType {
+    MATCH_STARTING_SOON,
+    MATCH_STARTED,
+    WICKET,
+    BOUNDARY,
+    FIFTY,
+    CENTURY,
+    INNINGS_COMPLETED,
+    MATCH_COMPLETED,
+    MATCH_RESULT,
+    TOURNAMENT_UPDATE,
+    FAVORITE_TEAM_UPDATE,
+    FAVORITE_PLAYER_UPDATE,
+    COMMUNITY_INTERACTION
+}

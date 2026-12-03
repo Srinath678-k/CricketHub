@@ -1,0 +1,103 @@
+{
+  "info": {
+    "name": "CricketHub API Collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Complete REST API collection for CricketHub (Auth, Teams, Join Requests, Players, Matches, Availability, Playing XI, Live Scoring, Rankings, Tournaments, Notifications, Profiles, Uploads, Admin)."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080/api" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        { "name": "Health Check", "request": { "method": "GET", "url": "{{baseUrl}}/health" } }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        { "name": "Register", "request": { "method": "POST", "url": "{{baseUrl}}/auth/register" } },
+        { "name": "Login", "request": { "method": "POST", "url": "{{baseUrl}}/auth/login" } },
+        { "name": "Current User", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } },
+        { "name": "Logout", "request": { "method": "POST", "url": "{{baseUrl}}/auth/logout" } }
+      ]
+    },
+    {
+      "name": "Teams & Join Requests",
+      "item": [
+        { "name": "List Teams", "request": { "method": "GET", "url": "{{baseUrl}}/teams" } },
+        { "name": "Create Team", "request": { "method": "POST", "url": "{{baseUrl}}/teams" } },
+        { "name": "Team Details", "request": { "method": "GET", "url": "{{baseUrl}}/teams/1" } },
+        { "name": "Submit Join Request", "request": { "method": "POST", "url": "{{baseUrl}}/teams/1/join-requests" } },
+        { "name": "Team Join Requests (Captain)", "request": { "method": "GET", "url": "{{baseUrl}}/teams/1/join-requests" } },
+        { "name": "Approve Join Request", "request": { "method": "PUT", "url": "{{baseUrl}}/join-requests/1/approve" } },
+        { "name": "Reject Join Request", "request": { "method": "PUT", "url": "{{baseUrl}}/join-requests/1/reject" } },
+        { "name": "My Join Requests", "request": { "method": "GET", "url": "{{baseUrl}}/me/join-requests" } }
+      ]
+    },
+    {
+      "name": "Players & Rankings",
+      "item": [
+        { "name": "List Players", "request": { "method": "GET", "url": "{{baseUrl}}/players" } },
+        { "name": "Create Player", "request": { "method": "POST", "url": "{{baseUrl}}/players" } },
+        { "name": "Player Statistics", "request": { "method": "GET", "url": "{{baseUrl}}/players/1/statistics" } },
+        { "name": "Compare Players", "request": { "method": "GET", "url": "{{baseUrl}}/players/compare?playerIds=1,2" } },
+        { "name": "Batting Rankings", "request": { "method": "GET", "url": "{{baseUrl}}/rankings/batting" } },
+        { "name": "Bowling Rankings", "request": { "method": "GET", "url": "{{baseUrl}}/rankings/bowling" } },
+        { "name": "All-Rounder Rankings", "request": { "method": "GET", "url": "{{baseUrl}}/rankings/all-rounders" } }
+      ]
+    },
+    {
+      "name": "Matches, Availability, Playing XI & Scoring",
+      "item": [
+        { "name": "List Matches", "request": { "method": "GET", "url": "{{baseUrl}}/matches" } },
+        { "name": "Schedule Match", "request": { "method": "POST", "url": "{{baseUrl}}/matches" } },
+        { "name": "Update Availability", "request": { "method": "PUT", "url": "{{baseUrl}}/matches/1/availability" } },
+        { "name": "Get Availability", "request": { "method": "GET", "url": "{{baseUrl}}/matches/1/availability" } },
+        { "name": "Set Playing XI", "request": { "method": "PUT", "url": "{{baseUrl}}/matches/1/playing-xi" } },
+        { "name": "Get Playing XI", "request": { "method": "GET", "url": "{{baseUrl}}/matches/1/playing-xi" } },
+        { "name": "Start Innings", "request": { "method": "POST", "url": "{{baseUrl}}/matches/1/innings/start" } },
+        { "name": "Record Delivery", "request": { "method": "POST", "url": "{{baseUrl}}/innings/1/deliveries" } },
+        { "name": "Undo Delivery", "request": { "method": "POST", "url": "{{baseUrl}}/innings/1/undo" } },
+        { "name": "Complete Match", "request": { "method": "POST", "url": "{{baseUrl}}/matches/1/complete" } }
+      ]
+    },
+    {
+      "name": "Tournaments & Fixtures",
+      "item": [
+        { "name": "List Tournaments", "request": { "method": "GET", "url": "{{baseUrl}}/tournaments" } },
+        { "name": "Create Tournament", "request": { "method": "POST", "url": "{{baseUrl}}/tournaments" } },
+        { "name": "Tournament Fixtures", "request": { "method": "GET", "url": "{{baseUrl}}/tournaments/1/fixtures" } },
+        { "name": "Create Fixture", "request": { "method": "POST", "url": "{{baseUrl}}/tournaments/1/fixtures" } },
+        { "name": "Points Table", "request": { "method": "GET", "url": "{{baseUrl}}/tournaments/1/points-table" } },
+        { "name": "Knockout Bracket", "request": { "method": "GET", "url": "{{baseUrl}}/tournaments/1/bracket" } },
+        { "name": "Update Fixture", "request": { "method": "PUT", "url": "{{baseUrl}}/fixtures/1" } }
+      ]
+    },
+    {
+      "name": "User Profile, Feed, Notifications & Uploads",
+      "item": [
+        { "name": "Get My Profile", "request": { "method": "GET", "url": "{{baseUrl}}/users/me" } },
+        { "name": "Update My Profile", "request": { "method": "PUT", "url": "{{baseUrl}}/users/me" } },
+        { "name": "Upload Profile Picture", "request": { "method": "POST", "url": "{{baseUrl}}/users/me/profile-picture" } },
+        { "name": "Dashboard", "request": { "method": "GET", "url": "{{baseUrl}}/users/me/dashboard" } },
+        { "name": "Personalized Feed", "request": { "method": "GET", "url": "{{baseUrl}}/users/me/feed?filter=ALL" } },
+        { "name": "Notifications", "request": { "method": "GET", "url": "{{baseUrl}}/notifications" } },
+        { "name": "Unread Count", "request": { "method": "GET", "url": "{{baseUrl}}/notifications/unread-count" } },
+        { "name": "Upload Team Logo", "request": { "method": "POST", "url": "{{baseUrl}}/uploads/team-logo" } },
+        { "name": "Upload Player Photo", "request": { "method": "POST", "url": "{{baseUrl}}/uploads/player-photo" } }
+      ]
+    },
+    {
+      "name": "Admin Console",
+      "item": [
+        { "name": "Admin Overview", "request": { "method": "GET", "url": "{{baseUrl}}/admin/overview" } },
+        { "name": "List Users", "request": { "method": "GET", "url": "{{baseUrl}}/admin/users" } },
+        { "name": "Block/Unblock User", "request": { "method": "PUT", "url": "{{baseUrl}}/admin/users/2/status" } },
+        { "name": "Change User Role", "request": { "method": "PUT", "url": "{{baseUrl}}/admin/users/2/role" } }
+      ]
+    }
+  ]
+}

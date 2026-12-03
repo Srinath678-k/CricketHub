@@ -1,0 +1,475 @@
+/* ==========================================================================
+   CricketHub Master Responsive Application System
+   Breakpoints:
+   - Mobile: 320px – 480px
+   - Large Mobile: 481px – 767px
+   - Tablet: 768px – 1023px
+   - Laptop: 1024px – 1439px
+   - Desktop: 1440px+
+   ========================================================================== */
+
+/* Prevent accidental horizontal scroll while preserving position: sticky */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.app-shell,
+.dashboard-shell,
+.dashboard-main,
+.dashboard-content {
+  min-width: 0;
+}
+
+/* Mobile Bottom Navigation Bar (hidden on tablet/desktop >= 768px) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+/* Mobile Card Replacements for Wide Tables (hidden on >= 768px) */
+.mobile-cards-only {
+  display: none;
+}
+
+.desktop-table-only {
+  display: block;
+}
+
+.mobile-rank-card {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.mobile-rank-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mobile-rank-card__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+}
+
+.mobile-rank-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.mobile-rank-stat__label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.mobile-rank-stat__val {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* Desktop 1440px+ Wide SaaS Polish */
+@media (min-width: 1440px) {
+  :root {
+    --container-max: 1320px;
+  }
+
+  .dashboard-content {
+    max-width: 1400px;
+    padding: 2.25rem 2.5rem;
+  }
+}
+
+/* Tablet (768px – 1023px) */
+@media (max-width: 1023px) and (min-width: 768px) {
+  .dashboard-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 270px;
+    transform: translateX(-100%);
+    transition: transform var(--transition-base);
+  }
+
+  .sidebar--open {
+    transform: translateX(0);
+  }
+
+  .sidebar__close,
+  .dash-header__menu-btn {
+    display: inline-flex;
+  }
+
+  .sidebar-backdrop--open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.6);
+    z-index: 55;
+  }
+}
+
+/* Mobile & Large Mobile (<= 767px) */
+@media (max-width: 767px) {
+  /* Bottom Navigation Bar */
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 110;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background-color: var(--surface-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border-subtle);
+    padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  }
+
+  .mobile-bottom-nav__item {
+    min-height: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    transition: color var(--transition-fast), background-color var(--transition-fast);
+  }
+
+  .mobile-bottom-nav__item--active {
+    color: var(--accent-secondary);
+    background-color: rgba(22, 163, 74, 0.14);
+  }
+
+  .mobile-bottom-nav__label {
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .mobile-bottom-nav__create {
+    color: var(--text-main);
+  }
+
+  .mobile-bottom-nav__create-pill {
+    width: 38px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+    color: #04130A;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px -4px rgba(22, 163, 74, 0.7);
+  }
+
+  .mobile-bottom-nav__create--active .mobile-bottom-nav__create-pill {
+    transform: scale(1.06);
+  }
+
+  .mobile-sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 115;
+    background-color: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(4px);
+  }
+
+  .mobile-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 120;
+    background-color: #0B1220;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 20px 20px 0 0;
+    padding: 1.1rem 1rem calc(5.25rem + env(safe-area-inset-bottom));
+    max-height: 82vh;
+    overflow-y: auto;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .mobile-sheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .mobile-sheet__user {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .mobile-sheet__title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-main);
+    margin: 0;
+  }
+
+  .mobile-sheet__close {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .mobile-sheet__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+  }
+
+  .mobile-sheet__item {
+    min-height: 52px;
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: rgba(17, 28, 46, 0.75);
+    color: var(--text-main);
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    text-align: left;
+  }
+
+  .mobile-sheet__item div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .mobile-sheet__item strong {
+    font-size: 0.92rem;
+  }
+
+  .mobile-sheet__item span {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .mobile-sheet__item--primary {
+    border-color: var(--border-accent);
+    background: linear-gradient(135deg, rgba(22, 163, 74, 0.2), rgba(17, 28, 46, 0.9));
+  }
+
+  .mobile-sheet__item--danger {
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #FCA5A5;
+  }
+
+  .mobile-bottom-nav__icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-bottom-nav__badge {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background-color: #EF4444;
+    color: #FFFFFF;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 17px;
+    text-align: center;
+  }
+
+  /* Clear bottom nav on all pages */
+  .app-main,
+  .dashboard-content {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  .footer {
+    padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  }
+
+  /* Touch Target Minimum 44px */
+  .btn,
+  .nav-icon-btn,
+  .navbar__toggle,
+  .dash-header__menu-btn,
+  .team-tab,
+  .match-cat-btn,
+  .form-field__input,
+  .form-field__select,
+  .teams-search-input,
+  .teams-filter-select {
+    min-height: 44px;
+  }
+
+  /* Compact Navbar Actions on Mobile */
+  .navbar__mobile-utility {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Switch Wide Tables to Mobile Cards */
+  .desktop-table-only {
+    display: none;
+  }
+
+  .mobile-cards-only {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  /* Mobile Notification Dropdown Fit */
+  .notif-dropdown {
+    position: fixed;
+    top: calc(var(--nav-height) + 8px);
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-width: none;
+  }
+
+  /* Live Scoring Mobile Ergonomics */
+  .scoreboard-banner {
+    padding: 1.15rem;
+    border-radius: 16px;
+  }
+
+  .scoreboard-main-row {
+    gap: 1rem;
+  }
+
+  .scoreboard-metrics {
+    gap: 1rem;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .ball-btn {
+    min-height: 50px;
+    font-size: 0.94rem;
+  }
+
+  /* Compact Hero & Section Spacing on Mobile */
+  .hero {
+    min-height: auto;
+    padding-block: 3rem 3.25rem;
+  }
+
+  .page-header {
+    padding-block: 2.25rem 1.75rem;
+  }
+
+  .dash-header {
+    padding: 0.75rem 1rem;
+  }
+
+  .dash-header__subtitle {
+    display: none;
+  }
+
+  .dash-header__right .btn-secondary {
+    display: none;
+  }
+}
+
+/* Small Mobile (320px – 480px) */
+@media (max-width: 480px) {
+  .container {
+    padding-inline: 0.9rem;
+  }
+
+  .navbar__brand {
+    font-size: 1.15rem;
+    gap: 0.5rem;
+  }
+
+  .navbar__logo-mark {
+    width: 34px;
+    height: 34px;
+  }
+
+  .hero__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero__actions .btn {
+    width: 100%;
+  }
+
+  .teams-filter-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .mobile-rank-card__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ball-controls-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .scorecard-table-wrap,
+  .points-table-wrap,
+  .data-table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .team-tabs,
+  .matches-category-tabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .team-tab,
+  .match-cat-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
