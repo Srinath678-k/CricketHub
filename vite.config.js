@@ -21,5 +21,8 @@ export default defineConfig({
   server: {
     port: 5173,
     open: false,
+    watch: {
+      ignored: ['**/backend/**', '**/dist/**'],
+    },
   },
 });

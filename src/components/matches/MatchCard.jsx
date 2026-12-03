@@ -38,10 +38,18 @@ export default function MatchCard({ match }) {
         <span className="match-card__format">
           {match.format} &bull; {match.overs} Overs
         </span>
-        <span className={`match-card__status ${getStatusClass(match.status)}`}>
-          <span className="match-card__status-dot" aria-hidden="true" />
-          {match.status}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <span className="dash-badge dash-badge--neutral" style={{ fontSize: '0.7rem' }}>
+            {String(match.matchTitle || match.tournamentName || '').includes('[DEMO]') ||
+            String(match.tournamentName || '').includes('(Demo)')
+              ? 'DEMO'
+              : 'LOCAL'}
+          </span>
+          <span className={`match-card__status ${getStatusClass(match.status)}`}>
+            <span className="match-card__status-dot" aria-hidden="true" />
+            {match.status}
+          </span>
+        </div>
       </div>
 
       {match.tournamentName && (

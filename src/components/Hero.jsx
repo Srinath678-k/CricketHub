@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarPlus, Compass, LayoutDashboard } from 'lucide-react';
+import { ArrowRight, Compass, LayoutDashboard, Radio, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import heroStadiumImg from '../assets/hero-stadium.jpg';
 
@@ -30,8 +30,8 @@ export default function Hero() {
           </span>
 
           <h1 className="hero__title">
-            Your Cricket.{' '}
-            <span className="hero__title-highlight">Your Community.</span>
+            Your Cricket World{' '}
+            <span className="hero__title-highlight">Starts Here.</span>
           </h1>
 
           <p className="hero__subtitle">
@@ -40,13 +40,13 @@ export default function Hero() {
           </p>
 
           <div className="hero__actions">
-            <Link to="/matches/create" className="btn btn-primary btn-lg">
-              <CalendarPlus size={18} />
-              Create Match
+            <Link to="/matches" className="btn btn-primary btn-lg">
+              <Radio size={18} />
+              Explore Matches
             </Link>
-            <Link to="/teams" className="btn btn-secondary btn-lg">
-              <Compass size={18} />
-              Explore Teams
+            <Link to="/players" className="btn btn-secondary btn-lg">
+              <User size={18} />
+              Explore Players
             </Link>
             {isAuthenticated ? (
               <Link to="/dashboard" className="btn btn-secondary btn-lg">
@@ -54,9 +54,9 @@ export default function Hero() {
                 Open Dashboard
               </Link>
             ) : (
-              <Link to="/register" className="btn btn-secondary btn-lg">
-                Get Started
-                <ArrowRight size={18} />
+              <Link to="/teams" className="btn btn-secondary btn-lg">
+                <Compass size={18} />
+                Explore Teams
               </Link>
             )}
           </div>

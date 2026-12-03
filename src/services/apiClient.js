@@ -1,7 +1,10 @@
 import axios from 'axios';
 
+const configuredUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
+export const IS_BACKEND_CONFIGURED = Boolean(configuredUrl) || !import.meta.env.PROD;
+
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
+  configuredUrl || (!import.meta.env.PROD ? 'http://localhost:8080/api' : '');
 
 let inMemoryBearerToken = null;
 
@@ -23,6 +26,13 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
+  if (!IS_BACKEND_CONFIGURED) {
+    return Promise.reject({
+      isBackendUnconfigured: true,
+      normalizedMessage:
+        'Production backend URL (VITE_API_BASE_URL) is not configured. Static GitHub Pages cannot host Spring Boot or MySQL.',
+    });
+  }
   if (inMemoryBearerToken) {
     config.headers.Authorization = `Bearer ${inMemoryBearerToken}`;
   }
@@ -32,6 +42,9 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    if (error?.isBackendUnconfigured) {
+      return Promise.reject(error);
+    }
     const status = error.response?.status || 0;
     const data = error.response?.data;
 
@@ -40,7 +53,7 @@ apiClient.interceptors.response.use(
     }
 
     error.normalizedMessage = !error.response
-      ? 'Unable to reach the CricketHub server. Start the backend (port 8080) and make sure MySQL is running, then refresh.'
+      ? 'Unable to reach the CricketHub server. Ensure the Spring Boot backend and MySQL are running, then refresh.'
       : data?.message || 'Request failed. Please try again.';
     error.fieldErrors = data?.errors || {};
     error.statusCode = status;
@@ -50,6 +63,13 @@ apiClient.interceptors.response.use(
 );
 
 export async function checkBackendHealth() {
+  if (!IS_BACKEND_CONFIGURED) {
+    throw {
+      isBackendUnconfigured: true,
+      normalizedMessage:
+        'Production backend URL (VITE_API_BASE_URL) is not configured.',
+    };
+  }
   const response = await apiClient.get('/health');
   return response.data;
 }

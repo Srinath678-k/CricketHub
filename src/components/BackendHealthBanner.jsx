@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle } from 'lucide-react';
-import { checkBackendHealth } from '../services/apiClient';
+import { AlertCircle, Info } from 'lucide-react';
+import { IS_BACKEND_CONFIGURED, checkBackendHealth } from '../services/apiClient';
 
 export default function BackendHealthBanner() {
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
+    if (!IS_BACKEND_CONFIGURED) {
+      return undefined;
+    }
     let active = true;
     checkBackendHealth()
       .then(() => {
@@ -18,6 +21,21 @@ export default function BackendHealthBanner() {
       active = false;
     };
   }, []);
+
+  if (!IS_BACKEND_CONFIGURED) {
+    return (
+      <div
+        className="auth-alert auth-alert--info"
+        role="note"
+        style={{ margin: '0.75rem auto', maxWidth: '1160px' }}
+      >
+        <Info size={18} className="auth-alert__icon" />
+        <span>
+          Static preview mode: no production backend URL (<code>VITE_API_BASE_URL</code>) is configured. Set <code>VITE_API_BASE_URL</code> to connect your deployed Spring Boot + MySQL API.
+        </span>
+      </div>
+    );
+  }
 
   if (!offline) return null;
 

@@ -67,10 +67,15 @@ public class DemoDataSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (teamRepository.existsByNameIgnoreCase("Mumbai Strikers XI")) {
+        if (!teamRepository.existsByNameIgnoreCase("Mumbai Strikers XI")) {
+            seedCoreDemoData();
+        } else {
             log.info("DemoDataSeeder: demo cricket data already exists; skipping duplicate seed.");
-            return;
         }
+        seedDemoLiveMatchIfMissing();
+    }
+
+    private void seedCoreDemoData() {
 
         log.info("DemoDataSeeder: seeding realistic DEMO DATA (8 teams, 40 players, 3 tournaments, matches, scorecards, standings)...");
 
@@ -292,6 +297,105 @@ public class DemoDataSeeder implements ApplicationRunner {
         seedUpcomingMatch(t10Knockout, 1, today.plusDays(3), "18:00", teams.get(6), teams.get(7), "T10", 10, "SEMI_FINAL");
 
         log.info("DemoDataSeeder: completed seeding 8 teams, 40 players, 3 tournaments, and 8 matches.");
+    }
+
+    private void seedDemoLiveMatchIfMissing() {
+        boolean exists = matchRepository.findByStatusIgnoreCase("LIVE").stream()
+            .anyMatch(m -> m.getMatchTitle() != null && m.getMatchTitle().contains("[DEMO]"));
+        if (exists) {
+            return;
+        }
+        Team mumbai = teamRepository.findByNameIgnoreCase("Mumbai Strikers XI").orElse(null);
+        Team jaipur = teamRepository.findByNameIgnoreCase("Jaipur Royals CC").orElse(null);
+        if (mumbai == null || jaipur == null) {
+            return;
+        }
+        List<Player> mumbaiPlayers = new ArrayList<>(mumbai.getSquadPlayers());
+        List<Player> jaipurPlayers = new ArrayList<>(jaipur.getSquadPlayers());
+        if (mumbaiPlayers.size() < 3 || jaipurPlayers.size() < 3) {
+            return;
+        }
+
+        Tournament t20Cup = tournamentRepository.findByStatusIgnoreCase("Ongoing").stream()
+            .filter(t -> t.getName() != null && t.getName().contains("Premier T20 Cup"))
+            .findFirst()
+            .orElse(null);
+
+        Match liveMatch = new Match();
+        liveMatch.setMatchTitle("[DEMO] Mumbai Strikers XI vs Jaipur Royals CC");
+        liveMatch.setTeam1(mumbai);
+        liveMatch.setTeam2(jaipur);
+        liveMatch.setTournament(t20Cup);
+        liveMatch.setFormat("T20");
+        liveMatch.setOvers(20);
+        liveMatch.setMatchDate(LocalDate.now());
+        liveMatch.setMatchTime("19:30");
+        liveMatch.setVenue(mumbai.getHomeGround());
+        liveMatch.setStatus("LIVE");
+        liveMatch.setTossWinner(mumbai.getName());
+        liveMatch.setTossDecision("BAT");
+        liveMatch.setTossDetails(mumbai.getName() + " won the toss and elected to bat");
+        liveMatch.setStage("LEAGUE");
+        liveMatch.setFixtureNumber(7);
+        liveMatch.setDescription("[DEMO DATA] Simulated live T20 match for scoring and scoreboard preview.");
+        liveMatch = matchRepository.save(liveMatch);
+
+        createInnings(liveMatch, mumbai, jaipur, 1, 164, 6, 120, 20, null);
+
+        Innings inn2 = new Innings();
+        inn2.setMatch(liveMatch);
+        inn2.setBattingTeam(jaipur);
+        inn2.setBowlingTeam(mumbai);
+        inn2.setInningsNumber(2);
+        inn2.setTotalRuns(108);
+        inn2.setTotalWickets(3);
+        inn2.setTotalLegalBalls(76);
+        inn2.setOversLimit(20);
+        inn2.setTargetRuns(165);
+        inn2.setWides(3);
+        inn2.setNoBalls(1);
+        inn2.setByes(0);
+        inn2.setLegByes(2);
+        inn2.setTotalExtras(6);
+        inn2.setStriker(jaipurPlayers.get(0));
+        inn2.setNonStriker(jaipurPlayers.get(2));
+        inn2.setCurrentBowler(mumbaiPlayers.get(3));
+        inn2.setStatus("IN_PROGRESS");
+        inn2 = inningsRepository.save(inn2);
+
+        PlayerInningsStats s1 = new PlayerInningsStats();
+        s1.setInnings(inn2);
+        s1.setPlayer(jaipurPlayers.get(0));
+        s1.setBattingOrder(1);
+        s1.setRuns(46);
+        s1.setBallsFaced(31);
+        s1.setFours(5);
+        s1.setSixes(2);
+        s1.setOut(false);
+        s1.setDismissalText("batting");
+        statsRepository.save(s1);
+
+        PlayerInningsStats s2 = new PlayerInningsStats();
+        s2.setInnings(inn2);
+        s2.setPlayer(jaipurPlayers.get(2));
+        s2.setBattingOrder(4);
+        s2.setRuns(24);
+        s2.setBallsFaced(18);
+        s2.setFours(2);
+        s2.setSixes(1);
+        s2.setOut(false);
+        s2.setDismissalText("batting");
+        statsRepository.save(s2);
+
+        PlayerInningsStats bw = new PlayerInningsStats();
+        bw.setInnings(inn2);
+        bw.setPlayer(mumbaiPlayers.get(3));
+        bw.setBallsBowled(16);
+        bw.setRunsConceded(22);
+        bw.setWicketsTaken(1);
+        statsRepository.save(bw);
+
+        log.info("DemoDataSeeder: seeded [DEMO] live match '{}'.", liveMatch.getMatchTitle());
     }
 
     private void seedCompletedT20Match(

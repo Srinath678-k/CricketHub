@@ -83,7 +83,8 @@ public class SecurityConfig {
                     "/api/fixtures/**",
                     "/api/innings/**",
                     "/api/rankings/**",
-                    "/api/community/**"
+                    "/api/community/**",
+                    "/api/external/**"
                 ).permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(

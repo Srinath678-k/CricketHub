@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  AlertCircle,
   ArrowRight,
   Calendar,
   CalendarCheck,
+  Newspaper,
   Radio,
+  RotateCcw,
   Shield,
   Trophy,
   User,
@@ -22,10 +25,14 @@ import { useAuth } from '../context/AuthContext';
 import { fetchTeams } from '../services/api/teamsApi';
 import { fetchMatches } from '../services/api/matchesApi';
 import { fetchPlayers } from '../services/api/playersApi';
+import { fetchPlayerStatistics } from '../services/api/analyticsApi';
+import { fetchLiveScore } from '../services/api/scoringApi';
+import { fetchCommunityPostsApi } from '../services/api/communityApi';
 import {
   fetchTournamentPointsTableApi,
   fetchTournaments,
 } from '../services/api/tournamentsApi';
+import { fetchExternalLiveMatchesApi } from '../services/api/externalCricketApi';
 import { resolveUploadUrl } from '../services/api/userProfileApi';
 import { getInitials } from '../utils/cricketConstants';
 import '../styles/home.css';
@@ -33,6 +40,7 @@ import '../styles/home.css';
 function mapMatchForCard(m) {
   return {
     id: m.id,
+    matchTitle: m.matchTitle,
     tournamentName: m.tournamentName,
     format: m.format,
     overs: m.overs,
@@ -64,14 +72,22 @@ function mapMatchForCard(m) {
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [apiError, setApiError] = useState('');
+  const [sectionErrors, setSectionErrors] = useState({
+    teams: '',
+    matches: '',
+    players: '',
+    tournaments: '',
+  });
   const [teams, setTeams] = useState([]);
   const [liveMatches, setLiveMatches] = useState([]);
   const [upcomingMatches, setUpcomingMatches] = useState([]);
   const [recentResults, setRecentResults] = useState([]);
   const [players, setPlayers] = useState([]);
+  const [playerStatsMap, setPlayerStatsMap] = useState({});
   const [tournaments, setTournaments] = useState([]);
   const [standingsData, setStandingsData] = useState(null);
+  const [externalLive, setExternalLive] = useState(null);
+  const [newsPosts, setNewsPosts] = useState([]);
   const [counts, setCounts] = useState({
     teams: 0,
     players: 0,
@@ -79,78 +95,121 @@ export default function Home() {
     tournaments: 0,
   });
 
-  useEffect(() => {
-    let active = true;
-    Promise.allSettled([
+  const loadHomeData = useCallback(async () => {
+    setLoading(true);
+    const [teamsRes, matchesRes, playersRes, tournamentsRes, extRes, newsRes] = await Promise.allSettled([
       fetchTeams({ size: 6 }),
       fetchMatches({ size: 20 }),
       fetchPlayers({ size: 4 }),
       fetchTournaments({ size: 3 }),
-    ])
-      .then(async ([teamsRes, matchesRes, playersRes, tournamentsRes]) => {
-        if (!active) return;
-        const tData = teamsRes.status === 'fulfilled' ? teamsRes.value : null;
-        const mData = matchesRes.status === 'fulfilled' ? matchesRes.value : null;
-        const pData = playersRes.status === 'fulfilled' ? playersRes.value : null;
-        const trData = tournamentsRes.status === 'fulfilled' ? tournamentsRes.value : null;
+      fetchExternalLiveMatchesApi(),
+      fetchCommunityPostsApi({ size: 3 }),
+    ]);
 
-        const failed = [teamsRes, matchesRes, playersRes, tournamentsRes].filter(
-          (r) => r.status === 'rejected'
-        );
-        if (failed.length > 0) {
-          setApiError(
-            failed[0].reason?.normalizedMessage ||
-              'Some CricketHub backend data could not be loaded. Please check the API server.'
-          );
-        } else {
-          setApiError('');
-        }
+    const tData = teamsRes.status === 'fulfilled' ? teamsRes.value : null;
+    const mData = matchesRes.status === 'fulfilled' ? matchesRes.value : null;
+    const pData = playersRes.status === 'fulfilled' ? playersRes.value : null;
+    const trData = tournamentsRes.status === 'fulfilled' ? tournamentsRes.value : null;
+    setExternalLive(extRes.status === 'fulfilled' ? extRes.value : null);
+    setNewsPosts(newsRes.status === 'fulfilled' ? newsRes.value?.items || [] : []);
 
-        const allMatches = (mData?.items || []).map(mapMatchForCard);
-        const trList = trData?.items || [];
+    setSectionErrors({
+      teams: teamsRes.status === 'rejected'
+        ? teamsRes.reason?.normalizedMessage || 'Unable to load teams.'
+        : '',
+      matches: matchesRes.status === 'rejected'
+        ? matchesRes.reason?.normalizedMessage || 'Unable to load matches.'
+        : '',
+      players: playersRes.status === 'rejected'
+        ? playersRes.reason?.normalizedMessage || 'Unable to load players.'
+        : '',
+      tournaments: tournamentsRes.status === 'rejected'
+        ? tournamentsRes.reason?.normalizedMessage || 'Unable to load tournaments.'
+        : '',
+    });
 
-        setTeams(tData?.items || []);
-        setLiveMatches(allMatches.filter((m) => m.status === 'Live'));
-        setUpcomingMatches(allMatches.filter((m) => m.status === 'Upcoming').slice(0, 6));
-        setRecentResults(allMatches.filter((m) => m.status === 'Completed').slice(0, 4));
-        setPlayers(pData?.items || []);
-        setTournaments(trList);
-        setCounts({
-          teams: tData?.totalElements ?? 0,
-          matches: mData?.totalElements ?? 0,
-          players: pData?.totalElements ?? 0,
-          tournaments: trData?.totalElements ?? trList.length,
-        });
+    const allMatches = (mData?.items || []).map(mapMatchForCard);
+    const trList = trData?.items || [];
+    const liveList = allMatches.filter((m) => m.status === 'Live');
 
-        if (trList.length > 0) {
-          try {
-            const pts = await fetchTournamentPointsTableApi(trList[0].id);
-            if (active) setStandingsData(pts);
-          } catch {
-            // Standings may not be populated yet
+    const liveWithScores = await Promise.all(
+      liveList.slice(0, 6).map(async (m) => {
+        try {
+          const ls = await fetchLiveScore(m.id);
+          if (ls && ls.battingTeamName) {
+            return {
+              ...m,
+              innings: {
+                battingTeamName: ls.battingTeamName,
+                runs: ls.totalRuns ?? 0,
+                wickets: ls.totalWickets ?? 0,
+                legalBalls: ls.totalLegalBalls ?? 0,
+              },
+            };
           }
+        } catch {
+          // Keep match card without score if innings not started
         }
+        return m;
       })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    );
 
-    return () => {
-      active = false;
-    };
+    const pList = pData?.items || [];
+    setTeams(tData?.items || []);
+    setLiveMatches(liveWithScores);
+    setUpcomingMatches(allMatches.filter((m) => m.status === 'Upcoming').slice(0, 6));
+    setRecentResults(allMatches.filter((m) => m.status === 'Completed').slice(0, 4));
+    setPlayers(pList);
+    setTournaments(trList);
+    setCounts({
+      teams: tData?.totalElements ?? 0,
+      matches: mData?.totalElements ?? 0,
+      players: pData?.totalElements ?? 0,
+      tournaments: trData?.totalElements ?? trList.length,
+    });
+
+    if (pList.length > 0) {
+      Promise.allSettled(pList.map((p) => fetchPlayerStatistics(p.id))).then((statsRes) => {
+        const nextMap = {};
+        statsRes.forEach((r, idx) => {
+          if (r.status === 'fulfilled' && r.value) {
+            nextMap[pList[idx].id] = r.value;
+          }
+        });
+        setPlayerStatsMap(nextMap);
+      });
+    }
+
+    if (trList.length > 0) {
+      try {
+        const pts = await fetchTournamentPointsTableApi(trList[0].id);
+        setStandingsData(pts);
+      } catch {
+        setStandingsData(null);
+      }
+    }
+    setLoading(false);
   }, []);
+
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
+
+  const renderSectionError = (message) => (
+    <div className="auth-alert auth-alert--error" role="alert" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+        <AlertCircle size={18} className="auth-alert__icon" />
+        <span>{message}</span>
+      </span>
+      <button type="button" className="btn btn-sm btn-secondary" onClick={loadHomeData}>
+        <RotateCcw size={14} /> Retry
+      </button>
+    </div>
+  );
 
   return (
     <>
       <BackendHealthBanner />
-
-      {apiError && (
-        <div className="container" style={{ paddingTop: '1rem' }}>
-          <div className="auth-alert auth-alert--error" role="alert">
-            <span>{apiError}</span>
-          </div>
-        </div>
-      )}
 
       {/* 1 & 2. Welcome / Introduction + Explore Teams & Get Started */}
       <Hero />
@@ -203,6 +262,8 @@ export default function Home() {
 
           {loading ? (
             <LoadingSkeleton count={3} />
+          ) : sectionErrors.matches ? (
+            renderSectionError(sectionErrors.matches)
           ) : liveMatches.length === 0 ? (
             <EmptyState
               icon={Radio}
@@ -219,6 +280,50 @@ export default function Home() {
               {liveMatches.map((match) => (
                 <MatchCard key={match.id} match={match} />
               ))}
+            </div>
+          )}
+
+          {/* External REAL Live Feed Separation */}
+          {externalLive && (
+            <div style={{ marginTop: '1.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                <span className="dash-badge">
+                  {externalLive.configured ? 'REAL • External Provider' : 'External Provider Status'}
+                </span>
+                {externalLive.lastUpdatedAt && (
+                  <span className="team-card__summary" style={{ fontSize: '0.8rem' }}>
+                    Last updated: {new Date(externalLive.lastUpdatedAt).toLocaleTimeString()}
+                  </span>
+                )}
+              </div>
+
+              {!externalLive.configured ? (
+                <div className="auth-alert auth-alert--info" role="note">
+                  <span>{externalLive.message}</span>
+                </div>
+              ) : externalLive.message ? (
+                renderSectionError(externalLive.message)
+              ) : (externalLive.items || []).length === 0 ? (
+                <p className="team-card__summary">No live international/external matches reported right now.</p>
+              ) : (
+                <div className="cards-grid">
+                  {externalLive.items.slice(0, 6).map((em) => (
+                    <article key={em.externalId} className="ch-card">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                        <span className="dash-badge">REAL</span>
+                        <span className="dash-badge dash-badge--neutral">{em.matchType || 'CRICKET'}</span>
+                      </div>
+                      <h3 style={{ fontSize: '1.02rem', marginBottom: '0.3rem' }}>{em.name}</h3>
+                      <p className="team-card__summary">{em.status}</p>
+                      {(em.scores || []).map((sc, idx) => (
+                        <p key={idx} style={{ fontSize: '0.85rem', margin: '0.2rem 0 0' }}>
+                          {sc.inning}: <strong>{sc.r}/{sc.w}</strong> ({sc.o} ov)
+                        </p>
+                      ))}
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -242,6 +347,8 @@ export default function Home() {
 
           {loading ? (
             <LoadingSkeleton count={3} />
+          ) : sectionErrors.matches ? (
+            renderSectionError(sectionErrors.matches)
           ) : upcomingMatches.length === 0 ? (
             <EmptyState
               icon={CalendarCheck}
@@ -281,6 +388,8 @@ export default function Home() {
 
           {loading ? (
             <LoadingSkeleton count={3} />
+          ) : sectionErrors.teams ? (
+            renderSectionError(sectionErrors.teams)
           ) : teams.length === 0 ? (
             <EmptyState
               icon={Shield}
@@ -315,6 +424,8 @@ export default function Home() {
 
           {loading ? (
             <LoadingSkeleton count={4} />
+          ) : sectionErrors.players ? (
+            renderSectionError(sectionErrors.players)
           ) : players.length === 0 ? (
             <EmptyState
               icon={User}
@@ -326,17 +437,35 @@ export default function Home() {
             <div className="players-spotlight-grid">
               {players.map((p) => {
                 const avatar = resolveUploadUrl(p.avatarUrl || p.profileImageUrl);
+                const pStats = playerStatsMap[p.id];
+                const runs = pStats?.batting?.totalRuns ?? 0;
+                const wkts = pStats?.bowling?.wickets ?? 0;
                 return (
                   <Link key={p.id} to={`/players/${p.id}`} className="player-spotlight-card">
                     <div className="player-spotlight-card__avatar">
-                      {avatar ? <img src={avatar} alt={p.fullName} /> : getInitials(p.fullName)}
+                      {avatar ? (
+                        <img
+                          src={avatar}
+                          alt={p.fullName}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        getInitials(p.fullName)
+                      )}
                     </div>
                     <div className="player-spotlight-card__meta">
                       <h3 className="player-spotlight-card__name">{p.fullName}</h3>
-                      <p className="player-spotlight-card__role">{p.playingRole || 'Player'}</p>
-                      <p className="player-spotlight-card__team">
-                        {p.currentTeamName || p.nationality || 'Free Agent'}
+                      <p className="player-spotlight-card__role">
+                        {p.playingRole || 'Player'}{p.nationality ? ` • ${p.nationality}` : ''}
                       </p>
+                      <p className="player-spotlight-card__team">
+                        {p.currentTeamName || 'Free Agent'} &bull; {runs} runs &bull; {wkts} wkts
+                      </p>
+                      <span className="auth-link" style={{ fontSize: '0.8rem', marginTop: '0.25rem', display: 'inline-block' }}>
+                        View Profile &rarr;
+                      </span>
                     </div>
                   </Link>
                 );
@@ -362,6 +491,8 @@ export default function Home() {
 
           {loading ? (
             <LoadingSkeleton count={2} />
+          ) : sectionErrors.tournaments ? (
+            renderSectionError(sectionErrors.tournaments)
           ) : tournaments.length === 0 ? (
             <EmptyState
               icon={Trophy}
@@ -417,6 +548,8 @@ export default function Home() {
 
           {loading ? (
             <LoadingSkeleton count={2} />
+          ) : sectionErrors.matches ? (
+            renderSectionError(sectionErrors.matches)
           ) : recentResults.length === 0 ? (
             <EmptyState
               icon={Activity}
@@ -441,6 +574,60 @@ export default function Home() {
                     {m.result || `Completed at ${m.venue}`}
                   </p>
                 </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 10. Cricket News & Community Updates */}
+      <section className="section" aria-labelledby="cricket-news-heading">
+        <div className="container">
+          <SectionTitle
+            eyebrow="Community & Updates"
+            title="Cricket News &amp; Updates"
+            subtitle="Verified club announcements, match recaps, and player milestones from CricketHub."
+            action={
+              <Link to={isAuthenticated ? '/dashboard/feed' : '/matches'} className="btn btn-secondary">
+                Community Feed <ArrowRight size={16} />
+              </Link>
+            }
+          />
+
+          {loading ? (
+            <LoadingSkeleton count={2} />
+          ) : newsPosts.length === 0 ? (
+            <EmptyState
+              icon={Newspaper}
+              title="No cricket news or updates published yet"
+              reason="Community match recaps, player achievements, and club announcements will appear here once published."
+              primaryAction={{
+                label: isAuthenticated ? 'Publish an Update' : 'Explore Matches',
+                to: isAuthenticated ? '/dashboard/feed' : '/matches',
+              }}
+            />
+          ) : (
+            <div className="cards-grid">
+              {newsPosts.map((post) => (
+                <article key={post.id} className="ch-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="dash-badge dash-badge--neutral">{post.category}</span>
+                    <span className="team-card__summary" style={{ fontSize: '0.78rem' }}>
+                      {post.createdAt ? new Date(post.createdAt).toLocaleDateString() : ''}
+                    </span>
+                  </div>
+                  <h3 style={{ fontSize: '1.05rem', margin: 0 }}>
+                    {post.title || `${post.authorName} • CricketHub Update`}
+                  </h3>
+                  <p className="team-card__summary" style={{ margin: 0 }}>
+                    {post.content && post.content.length > 140
+                      ? `${post.content.slice(0, 139)}…`
+                      : post.content}
+                  </p>
+                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                    By {post.authorName}
+                  </span>
+                </article>
               ))}
             </div>
           )}

@@ -11,6 +11,7 @@ import { fetchMatches } from '../../services/api/matchesApi';
 import { fetchMyPlayerProfileApi } from '../../services/api/playersApi';
 import { fetchTeams } from '../../services/api/teamsApi';
 import { fetchTournaments } from '../../services/api/tournamentsApi';
+import { fetchExternalMatchesApi } from '../../services/api/externalCricketApi';
 import '../../styles/home.css';
 import '../../styles/matches.css';
 
@@ -19,6 +20,7 @@ const BASE_STATUS_TABS = [
   { id: 'LIVE', label: 'Live' },
   { id: 'UPCOMING', label: 'Upcoming' },
   { id: 'COMPLETED', label: 'Completed' },
+  { id: 'EXTERNAL_REAL', label: 'External (REAL)' },
 ];
 
 export default function Matches() {
@@ -36,6 +38,7 @@ export default function Matches() {
   const [dateFilter, setDateFilter] = useState('');
   const [teamsPool, setTeamsPool] = useState([]);
   const [tournamentsPool, setTournamentsPool] = useState([]);
+  const [externalData, setExternalData] = useState(null);
 
   const statusTabs = isAuthenticated
     ? [...BASE_STATUS_TABS, { id: 'MY_MATCHES', label: 'My Matches' }]
@@ -66,6 +69,15 @@ export default function Matches() {
       setLoading(true);
       setError('');
       try {
+        if (statusFilter === 'EXTERNAL_REAL') {
+          const ext = await fetchExternalMatchesApi();
+          if (active) {
+            setExternalData(ext);
+            setMatches([]);
+          }
+          return;
+        }
+        setExternalData(null);
         const isMyMatches = statusFilter === 'MY_MATCHES';
         const paged = await fetchMatches({
           search: searchQuery.trim() || undefined,
@@ -89,6 +101,7 @@ export default function Matches() {
 
         const items = filteredRaw.map((m) => ({
           id: m.id,
+          matchTitle: m.matchTitle,
           createdById: m.createdById,
           team1CaptainId: m.team1CaptainId,
           team2CaptainId: m.team2CaptainId,
@@ -270,6 +283,45 @@ export default function Matches() {
 
           {loading ? (
             <LoadingSkeleton count={6} />
+          ) : statusFilter === 'EXTERNAL_REAL' ? (
+            !externalData?.configured ? (
+              <div className="auth-alert auth-alert--info" role="note">
+                <span>
+                  {externalData?.message ||
+                    'External cricket data is not configured. Set CRICKET_API_KEY on the backend to enable REAL feeds.'}
+                </span>
+              </div>
+            ) : externalData?.message ? (
+              <div className="auth-alert auth-alert--error" role="alert">
+                <AlertCircle size={18} className="auth-alert__icon" />
+                <span>{externalData.message}</span>
+              </div>
+            ) : (externalData?.items || []).length === 0 ? (
+              <EmptyState
+                icon={Trophy}
+                title="No external matches available"
+                reason="No external fixtures returned by the cricket data provider."
+              />
+            ) : (
+              <div className="cards-grid">
+                {externalData.items.map((em) => (
+                  <article key={em.externalId} className="ch-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                      <span className="dash-badge">REAL</span>
+                      <span className="dash-badge dash-badge--neutral">{em.matchType || 'CRICKET'}</span>
+                    </div>
+                    <h3 style={{ fontSize: '1.05rem', marginBottom: '0.35rem' }}>{em.name}</h3>
+                    <p className="team-card__summary">{em.status}</p>
+                    <p className="team-card__summary" style={{ fontSize: '0.82rem' }}>{em.venue} &bull; {em.date}</p>
+                    {(em.scores || []).map((sc, idx) => (
+                      <p key={idx} style={{ fontSize: '0.86rem', margin: '0.2rem 0 0' }}>
+                        {sc.inning}: <strong>{sc.r}/{sc.w}</strong> ({sc.o} ov)
+                      </p>
+                    ))}
+                  </article>
+                ))}
+              </div>
+            )
           ) : matches.length === 0 ? (
             <EmptyState
               icon={Trophy}
