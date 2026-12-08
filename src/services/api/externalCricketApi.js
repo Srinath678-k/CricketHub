@@ -10,6 +10,11 @@ export async function fetchExternalLiveMatchesApi() {
   return data?.data;
 }
 
+export async function fetchExternalUpcomingMatchesApi() {
+  const { data } = await apiClient.get('/external/matches/upcoming');
+  return data?.data;
+}
+
 export async function fetchExternalMatchesApi() {
   const { data } = await apiClient.get('/external/matches');
   return data?.data;

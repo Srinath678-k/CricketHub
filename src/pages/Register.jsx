@@ -7,11 +7,13 @@ import {
   CheckCircle2,
   Mail,
   Send,
+  Smartphone,
   User,
   UserPlus,
 } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
 import FormInput from '../components/FormInput';
+import PasswordInput from '../components/PasswordInput';
 import {
   OtpCodeField,
   PhoneNumberField,
@@ -22,9 +24,10 @@ import { useAuth } from '../context/AuthContext';
 import { validateEmail, validateFullName } from '../utils/validation';
 
 export default function Register() {
-  const { requestRegistrationOtp, verifyRegistrationOtp } = useAuth();
+  const { register, requestRegistrationOtp, verifyRegistrationOtp } = useAuth();
   const navigate = useNavigate();
 
+  const [authMode, setAuthMode] = useState('email'); // 'email' | 'otp'
   const [step, setStep] = useState('details'); // 'details' | 'otp'
   const [formValues, setFormValues] = useState({
     fullName: '',
@@ -32,6 +35,8 @@ export default function Register() {
     countryCode: '+91',
     mobileNumber: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     termsAccepted: false,
   });
   const [otp, setOtp] = useState('');
@@ -76,6 +81,73 @@ export default function Register() {
     };
     setErrors(nextErrors);
     return !Object.values(nextErrors).some(Boolean);
+  };
+
+  const switchMode = (mode) => {
+    setAuthMode(mode);
+    setErrors({});
+    setApiError('');
+    setInfoMessage('');
+  };
+
+  const handleEmailRegister = async (event) => {
+    event.preventDefault();
+    const trimmedUsername = formValues.username.trim();
+    const usernameError = !trimmedUsername
+      ? 'Username is required.'
+      : trimmedUsername.length < 3
+        ? 'Username must be at least 3 characters.'
+        : !/^[a-zA-Z0-9_.-]+$/.test(trimmedUsername)
+          ? 'Username may only contain letters, numbers, dots, underscores, and hyphens.'
+          : '';
+    const nextErrors = {
+      fullName: validateFullName(formValues.fullName),
+      username: usernameError,
+      email: validateEmail(formValues.email),
+      password:
+        formValues.password.length >= 8
+          ? ''
+          : 'Password must be at least 8 characters.',
+      confirmPassword:
+        formValues.confirmPassword === formValues.password
+          ? ''
+          : 'Passwords do not match.',
+      termsAccepted: formValues.termsAccepted
+        ? ''
+        : 'You must accept the terms and conditions to continue.',
+    };
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      setApiError('');
+      return;
+    }
+
+    setApiError('');
+    setIsSubmitting(true);
+    const result = await register({
+      fullName: formValues.fullName.trim(),
+      username: trimmedUsername,
+      email: formValues.email.trim(),
+      password: formValues.password,
+      confirmPassword: formValues.confirmPassword,
+    });
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      setApiError(result.message);
+      if (result.fieldErrors && Object.keys(result.fieldErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...result.fieldErrors }));
+      }
+      return;
+    }
+
+    const successMsg =
+      result.message ||
+      'Account created! Please check your email for a verification link if required, then sign in.';
+    navigate('/login', {
+      replace: true,
+      state: { infoMessage: successMsg },
+    });
   };
 
   const handleSendOtp = async (event) => {
@@ -149,9 +221,11 @@ export default function Register() {
       visualSubtitle="Create your CricketHub account using mobile OTP verification to join teams, track stats, and score matches live."
       title="Create Your Account"
       subtitle={
-        step === 'details'
-          ? 'Enter your details and verify your mobile number with an OTP.'
-          : `Enter the 6-digit OTP sent to ${maskedPhone} to activate your account.`
+        authMode === 'email'
+          ? 'Create your CricketHub account with your email address and password.'
+          : step === 'details'
+            ? 'Enter your details and verify your mobile number with an OTP.'
+            : `Enter the 6-digit OTP sent to ${maskedPhone} to activate your account.`
       }
     >
       {apiError && (
@@ -168,7 +242,127 @@ export default function Register() {
         </div>
       )}
 
-      {step === 'details' ? (
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }} role="tablist" aria-label="Registration method">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={authMode === 'email'}
+          className={`btn btn-sm ${authMode === 'email' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ flex: 1 }}
+          onClick={() => switchMode('email')}
+        >
+          <Mail size={15} /> Email &amp; Password
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={authMode === 'otp'}
+          className={`btn btn-sm ${authMode === 'otp' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ flex: 1 }}
+          onClick={() => switchMode('otp')}
+        >
+          <Smartphone size={15} /> Mobile OTP
+        </button>
+      </div>
+
+      {authMode === 'email' ? (
+        <form className="auth-form" onSubmit={handleEmailRegister} noValidate>
+          <FormInput
+            id="reg-email-fullName"
+            name="fullName"
+            type="text"
+            label="Full Name"
+            placeholder="Virat Sharma"
+            autoComplete="name"
+            icon={User}
+            value={formValues.fullName}
+            onChange={handleChange}
+            error={errors.fullName}
+            required
+          />
+
+          <FormInput
+            id="reg-email-username"
+            name="username"
+            type="text"
+            label="Username"
+            placeholder="virat_sharma"
+            autoComplete="username"
+            icon={AtSign}
+            value={formValues.username}
+            onChange={handleChange}
+            error={errors.username}
+            required
+          />
+
+          <FormInput
+            id="reg-email-address"
+            name="email"
+            type="email"
+            label="Email Address"
+            placeholder="you@crickethub.com"
+            autoComplete="email"
+            icon={Mail}
+            value={formValues.email}
+            onChange={handleChange}
+            error={errors.email}
+            required
+          />
+
+          <PasswordInput
+            id="reg-email-password"
+            name="password"
+            label="Password"
+            placeholder="Minimum 8 characters"
+            autoComplete="new-password"
+            value={formValues.password}
+            onChange={handleChange}
+            error={errors.password}
+            required
+          />
+
+          <PasswordInput
+            id="reg-email-confirm-password"
+            name="confirmPassword"
+            label="Confirm Password"
+            placeholder="Re-enter your password"
+            autoComplete="new-password"
+            value={formValues.confirmPassword}
+            onChange={handleChange}
+            error={errors.confirmPassword}
+            required
+          />
+
+          <div className="form-group">
+            <label className="auth-checkbox">
+              <input
+                type="checkbox"
+                name="termsAccepted"
+                checked={formValues.termsAccepted}
+                onChange={handleChange}
+                className="auth-checkbox__input"
+              />
+              <span className="auth-checkbox__text">
+                I agree to the CricketHub Terms &amp; Conditions and Community Guidelines.
+              </span>
+            </label>
+            {errors.termsAccepted && (
+              <p className="form-error" role="alert">
+                {errors.termsAccepted}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-lg auth-submit"
+            disabled={isSubmitting}
+          >
+            <UserPlus size={18} />
+            {isSubmitting ? 'Creating Account...' : 'Create Account'}
+          </button>
+        </form>
+      ) : step === 'details' ? (
         <form className="auth-form" onSubmit={handleSendOtp} noValidate>
           <FormInput
             id="reg-fullName"

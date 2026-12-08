@@ -12,6 +12,12 @@ import {
 import SectionTitle from '../components/SectionTitle';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import { fetchPlayers } from '../services/api/playersApi';
+import { fetchTeams } from '../services/api/teamsApi';
+import { fetchMatches } from '../services/api/matchesApi';
+import { fetchTournaments } from '../services/api/tournamentsApi';
+import '../styles/home.css';
+import '../styles/matches.css';
+import '../styles/notifications.css';
 
 const SEARCH_CATEGORIES = ['All', 'Players', 'Teams', 'Matches', 'Tournaments'];
 const SEARCH_HISTORY_KEY = 'crickethub_ui_search_history';
@@ -45,12 +51,6 @@ function clearSearchHistory() {
   }
   return [];
 }
-import { fetchTeams } from '../services/api/teamsApi';
-import { fetchMatches } from '../services/api/matchesApi';
-import { fetchTournaments } from '../services/api/tournamentsApi';
-import '../styles/home.css';
-import '../styles/matches.css';
-import '../styles/notifications.css';
 
 export default function GlobalSearch() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -160,12 +160,15 @@ export default function GlobalSearch() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const next = {};
     if (query.trim()) {
       setHistory(addSearchHistory(query));
-      setSearchParams({ q: query.trim() });
-    } else {
-      setSearchParams({});
+      next.q = query.trim();
     }
+    if (category && category !== 'All') {
+      next.category = category;
+    }
+    setSearchParams(next);
   };
 
   const handleClearFilters = () => {

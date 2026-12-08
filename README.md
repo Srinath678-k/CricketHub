@@ -2,93 +2,102 @@
 
 **Your Cricket. Your Community.**
 
-CricketHub is a full-stack cricket community platform for players, club captains, tournament organizers, and administrators.
+CricketHub is a full-stack cricket community and match management platform for players, club captains, scorers, tournament organizers, and administrators.
+
+---
+
+## Overview & Features
+
+- **Authentication & Security**: Email/password registration and login, BCrypt password hashing, email verification & password reset, JWT authentication (`HttpOnly` cookie + `Bearer` token), login rate limiting, and role-based access control (`PLAYER`, `CAPTAIN`, `SCORER`, `ORGANIZER`, `ADMIN`).
+- **Match Management & Live Scoring**: Fixture scheduling, conflict detection, rescheduling, abandonment, ball-by-ball live scoring (`runs`, `WIDE`, `NO_BALL`, `BYE`, `LEG_BYE`, wickets, `RETIRED_HURT`, undo, innings/match completion), and real-time STOMP/SockJS score broadcasting.
+- **Player Statistics & Leaderboards**: Career batting, bowling (including wides/no-balls), and fielding statistics derived from persisted match & delivery records, format/tournament/date-range filters, paginated match history, performance charts, and qualification-enforced leaderboards.
+- **Team, Squad & Playing XI Management**: Admin-controlled team CRUD & safe archival, squad roster management, captain/vice-captain assignment, pre-match Playing XI & substitute selection with match-start locking, and wicket fielder attribution (catches, run-outs with assist fielder, stumpings).
+- **Tournament Management**: Tournament CRUD & archival, team registration & admin approval workflow, Single/Double Round-Robin and Knockout fixture preview & generation (including BYEs), live NRR & points table calculation, and knockout bracket progression.
+- **Real-Time Notifications**: Persistent MySQL-backed user notifications (`MATCH_STARTED`, `WICKET`, `FOUR`, `SIX`, `OVER_COMPLETED`, `INNINGS_COMPLETED`, `MATCH_COMPLETED`, `TOURNAMENT_UPDATE`, `TEAM_UPDATE`), database-level `eventKey` idempotency, and private `/user/queue/notifications` WebSocket delivery.
+- **External Cricket Data (Isolated)**: Optional integration with CricketData.org (CricAPI) behind `CricketDataProvider` with response caching, rate-limit/timeout handling, and strict separation from internal CricketHub matches, statistics, and standings.
 
 ---
 
 ## Tech Stack
 
-- **Frontend (`src/`, `public/`, `package.json`)**: React 19 + Vite + React Router 7 + Axios + STOMP/SockJS + Lucide React
-- **Backend (`backend/`)**: Java 21 + Spring Boot 3.4 + Spring Security (JWT HttpOnly Cookie + Bearer) + Spring Data JPA + WebSocket (STOMP) + MySQL 8
+- **Frontend (`src/`, `public/`, `package.json`)**: React 19, Vite 6, React Router 7, Axios, `@stomp/stompjs`, `sockjs-client`, `lucide-react`
+- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA / Hibernate, WebSocket (STOMP + SockJS), Maven Wrapper (`3.9.9`)
+- **Database**: MySQL 8 (production & dev), H2 in MySQL compatibility mode (tests & optional local fallback)
 
 ---
 
-## Setup & Running Locally (Windows)
+## Architecture
 
-### 1. MySQL Database
-Start MySQL 8.0+ on port `3306`. The `crickethub` database is auto-created via `createDatabaseIfNotExist=true`.
+- **Frontend SPA**: Route-split React 19 application communicating with `/api/*` via Axios (`apiClient.js`) and `/ws` via STOMP/SockJS (`liveSocketService.js`).
+- **Backend API**: Layered Spring Boot REST + WebSocket application (`controller` -> `service` -> `repository` -> `entity`).
+- **Data Isolation**: Internal CricketHub matches (`Match`, `Innings`, `BallDelivery`) and external feeds (`CricketDataProvider` / `ExternalCricketApiService`) are completely separate; external provider downtime or rate limits never affect internal scoring, career statistics, or tournament standings.
 
-> **No local MySQL Server?** You can run the backend immediately with the embedded **H2 (MySQL compatibility mode)** profile (`-Dspring-boot.run.profiles=h2`).
+---
 
-### 2. Backend (`backend/`)
-Spring Boot loads `backend/.env` automatically via `spring.config.import=optional:file:.env[.properties]`.
-Copy `backend/.env.example` to `backend/.env` and set your MySQL & Admin credentials, then start the backend with the included Maven Wrapper (no global Maven install required):
+## Local Development Setup
 
+### 1. MySQL Configuration
+Start MySQL 8.0+ on port `3306`. The `crickethub` database is created automatically via `createDatabaseIfNotExist=true`.
+
+> **No local MySQL Server?** Run the backend with the embedded H2 MySQL-compatibility profile (`-Dspring-boot.run.profiles=h2`).
+
+### 2. Environment Variables
+Copy the example templates and keep real `.env` files local (both are excluded in `.gitignore`):
+- Frontend: copy `.env.example` to `.env` (`VITE_API_BASE_URL=http://localhost:8080/api`)
+- Backend: copy `backend/.env.example` to `backend/.env` and configure:
+  - `SERVER_PORT=8080`
+  - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`
+  - `JWT_SECRET` (minimum 32 bytes)
+  - `CORS_ALLOWED_ORIGINS` (e.g., `http://localhost:5173`)
+  - `ADMIN_EMAIL`, `ADMIN_PASSWORD` (used by `AdminDataSeeder` on first startup)
+  - Optional External API: `CRICKET_API_KEY`, `CRICKET_API_BASE_URL`, `CRICKET_API_CACHE_TTL_SECONDS`
+  - Optional SMTP (email verification & password reset): `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `APP_FRONTEND_URL`, `REQUIRE_EMAIL_VERIFICATION`
+
+### 3. Backend Commands (`backend/`)
 ```powershell
 cd backend
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--spring.profiles.active=dev"
 ```
-
-Or run with the H2 fallback profile:
+Run backend test suite:
 ```powershell
 cd backend
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
+.\mvnw.cmd clean test
 ```
 
-- API runs on `http://localhost:8080` (`GET /api/health`).
-- On first startup, `AdminDataSeeder` creates the single `ADMIN` account using `ADMIN_EMAIL` / `ADMIN_PASSWORD`. All other tables start empty.
-- Spring profiles: `application-dev.properties` (`ddl-auto=update`), `application-prod.properties` (`ddl-auto=validate`), and `application-h2.properties` (local H2 MySQL-mode fallback).
-
-### 3. Frontend (`crickethub/`)
-Copy `.env.example` to `.env` (`VITE_API_BASE_URL=http://localhost:8080/api`):
-
+### 4. Frontend Commands (root)
 ```powershell
-npm install
+npm ci
 npm run dev
 ```
-
-Production build:
+Production build (GitHub Pages base path):
 ```powershell
+$env:VITE_BASE_PATH='/CricketHub/'
 npm run build
 ```
 
 ---
 
-## Troubleshooting
+## API Configuration Overview
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| Frontend shows `"Unable to reach the CricketHub server. Start the backend (port 8080) and make sure MySQL is running, then refresh."` | Backend on port `8080` is not running or crashed on startup | Run `cd backend; .\mvnw.cmd spring-boot:run` (or use `"-Dspring-boot.run.profiles=h2"` if MySQL is not installed) and verify `http://localhost:8080/api/health` |
-| Backend fails with `Access denied for user` or `Communications link failure` | MySQL 8 is stopped or `backend/.env` credentials do not match | Start the MySQL Windows service and check `DB_HOST`, `DB_PORT`, `DB_USERNAME`, and `DB_PASSWORD` in `backend/.env` |
-| `mvn` command not found | Global Maven is not installed | Use the included Maven Wrapper: `.\mvnw.cmd` inside `backend/` |
+- **Health**: `GET /api/health`
+- **Auth & Users**: `/api/auth/**`, `/api/users/**`
+- **Matches & Live Scoring**: `/api/matches/**`, `/api/innings/**`, `/ws` (`/topic/matches/{matchId}/live-score`)
+- **Players & Rankings**: `/api/players/**`, `/api/rankings/**`
+- **Teams & Squads**: `/api/teams/**`
+- **Tournaments & Standings**: `/api/tournaments/**`, `/api/fixtures/**`, `/ws` (`/topic/tournaments/{tournamentId}/standings`)
+- **Notifications**: `/api/notifications/**`, `/ws` (`/user/queue/notifications`)
+- **External Cricket API**: `/api/external/**` and `/api/external-cricket/**` (`GET /status`, `/matches`, `/matches/live`, `/matches/upcoming`, `/matches/{externalId}`, `/matches/{externalId}/scorecard`, `/series`, `/players`)
+- **Admin**: `/api/admin/**` (`ROLE_ADMIN` required)
 
 ---
 
-## Project Structure
+## Production Deployment Requirements
 
-```text
-crickethub/
-├── backend/
-│   ├── src/main/java/com/crickethub/
-│   │   ├── config/        # SecurityConfig, CorsConfig, WebSocketConfig, WebMvcConfig, AdminDataSeeder
-│   │   ├── controller/    # Auth, Teams, JoinRequests, Players, Matches, Squad/XI, Scoring, Rankings, Tournaments, Fixtures, Notifications, UserProfile, Uploads, Admin
-│   │   ├── dto/
-│   │   ├── entity/
-│   │   ├── repository/
-│   │   ├── security/      # JwtService, JwtAuthenticationFilter, LoginRateLimiter
-│   │   └── service/
-│   └── src/test/java/com/crickethub/
-├── docs/
-│   ├── CricketHub.postman_collection.json
-│   └── TESTING.md
-├── src/
-│   ├── components/
-│   ├── context/
-│   ├── layouts/
-│   ├── pages/
-│   ├── services/api/
-│   ├── styles/
-│   └── utils/
-├── .env.example
-└── package.json
-```
+Run the backend with `SPRING_PROFILES_ACTIVE=prod` (`application-prod.properties`). Startup is guarded by `ProductionConfigValidator` and will fail fast unless all production requirements are met:
+1. `JWT_SECRET`: unique, non-default secret of at least 32 characters.
+2. `DB_USERNAME` & `DB_PASSWORD`: explicit MySQL credentials with SSL enabled (`useSSL=true&requireSSL=true`).
+3. `spring.jpa.hibernate.ddl-auto=validate` and `spring.jpa.show-sql=false`.
+4. `app.jwt.cookie-secure=true`, `app.otp.dev-mode=false`, `app.demo-data.enabled=false`.
+5. `CORS_ALLOWED_ORIGINS` and `APP_FRONTEND_URL`: explicit production domain(s) (no `*` wildcard).
+6. `UPLOAD_DIR` (defaults to `/var/crickethub/uploads` in `prod`): mount to persistent storage for user/team uploads.
+7. Rotate any local secrets before deployment.

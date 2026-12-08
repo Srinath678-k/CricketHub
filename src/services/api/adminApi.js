@@ -36,3 +36,23 @@ export async function adminDeleteTournamentApi(tournamentId) {
   const { data } = await apiClient.delete(`/admin/tournaments/${tournamentId}`);
   return data;
 }
+
+export async function fetchAdminPostsApi(params = {}) {
+  const { data } = await apiClient.get('/admin/posts', { params });
+  return data?.data || { items: [], page: 0, size: 30, totalElements: 0, totalPages: 0, last: true };
+}
+
+export async function adminDeletePostApi(postId) {
+  const { data } = await apiClient.delete(`/admin/posts/${postId}`);
+  return data;
+}
+
+export async function adminDeleteCommentApi(commentId) {
+  const { data } = await apiClient.delete(`/admin/comments/${commentId}`);
+  return data;
+}
+
+export async function fetchAdminAuditLogsApi() {
+  const { data } = await apiClient.get('/admin/audit-logs');
+  return data?.data || [];
+}

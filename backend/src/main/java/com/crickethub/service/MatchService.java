@@ -1,12 +1,14 @@
 package com.crickethub.service;
 
 import com.crickethub.dto.MatchRequest;
+import com.crickethub.dto.MatchStatusRequest;
 import com.crickethub.dto.MatchSummaryDto;
 import com.crickethub.dto.PagedResponse;
 import com.crickethub.entity.Match;
 import com.crickethub.entity.Team;
 import com.crickethub.entity.Tournament;
 import com.crickethub.entity.User;
+import com.crickethub.exception.DuplicateResourceException;
 import com.crickethub.exception.ResourceNotFoundException;
 import com.crickethub.repository.MatchRepository;
 import com.crickethub.repository.TeamRepository;
@@ -24,9 +26,27 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class MatchService {
+
+    private static final Map<String, String> ALLOWED_FORMATS = Map.of(
+        "T20", "T20",
+        "ODI", "ODI",
+        "TEST", "Test",
+        "T10", "T10",
+        "TURF 10", "Turf 10"
+    );
+
+    private static final Map<String, Set<String>> VALID_STATUS_TRANSITIONS = Map.of(
+        "UPCOMING", Set.of("UPCOMING", "LIVE", "ABANDONED"),
+        "LIVE", Set.of("LIVE", "COMPLETED", "ABANDONED"),
+        "COMPLETED", Set.of("COMPLETED"),
+        "ABANDONED", Set.of("ABANDONED")
+    );
 
     private final MatchRepository matchRepository;
     private final TeamRepository teamRepository;
@@ -138,6 +158,24 @@ public class MatchService {
     }
 
     @Transactional
+    public MatchSummaryDto updateMatchStatus(Long id, MatchStatusRequest req, Authentication authentication) {
+        Match match = matchRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + id));
+        if (authentication != null) {
+            accessControl.assertMatchScoringAuthorized(match, authentication);
+        }
+        String nextStatus = normalizeAndValidateStatus(match.getStatus(), req.status(), false);
+        match.setStatus(nextStatus);
+        if ("ABANDONED".equals(nextStatus)) {
+            String reason = req.reason() != null && !req.reason().isBlank()
+                ? "Match abandoned: " + req.reason().trim()
+                : "Match abandoned";
+            match.setResultSummary(reason);
+        }
+        return toDto(matchRepository.save(match));
+    }
+
+    @Transactional
     public void deleteMatch(Long id) {
         deleteMatch(id, null);
     }
@@ -149,12 +187,22 @@ public class MatchService {
         if (authentication != null) {
             accessControl.assertMatchScoringAuthorized(match, authentication);
         }
+        String currentStatus = match.getStatus() != null ? match.getStatus().toUpperCase(Locale.ENGLISH) : "UPCOMING";
+        if ("LIVE".equals(currentStatus) || "COMPLETED".equals(currentStatus)) {
+            throw new IllegalArgumentException("Live or completed matches cannot be deleted");
+        }
         matchRepository.delete(match);
     }
 
     private void applyRequest(Match match, MatchRequest req) {
         if (req.team1Id().equals(req.team2Id())) {
             throw new IllegalArgumentException("Team 1 and Team 2 cannot be the same team");
+        }
+
+        String formatKey = req.format().trim().toUpperCase(Locale.ENGLISH);
+        String canonicalFormat = ALLOWED_FORMATS.get(formatKey);
+        if (canonicalFormat == null) {
+            throw new IllegalArgumentException("Unsupported match format: " + req.format());
         }
 
         Team team1 = teamRepository.findById(req.team1Id())
@@ -168,6 +216,19 @@ public class MatchService {
                 .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + req.tournamentId()));
         }
 
+        boolean isNew = match.getId() == null;
+        String requestedStatus = req.status() != null && !req.status().isBlank()
+            ? req.status().trim().toUpperCase(Locale.ENGLISH)
+            : (isNew ? "UPCOMING" : match.getStatus());
+        String validatedStatus = normalizeAndValidateStatus(match.getStatus(), requestedStatus, isNew);
+
+        String trimmedTime = req.matchTime().trim();
+        if (!"ABANDONED".equals(validatedStatus) && matchRepository.existsConflictingFixture(
+            match.getId(), team1.getId(), team2.getId(), req.matchDate(), trimmedTime
+        )) {
+            throw new DuplicateResourceException("matchDate", "One of the selected teams already has a fixture at this date and time");
+        }
+
         match.setMatchTitle(req.matchTitle() != null && !req.matchTitle().isBlank()
             ? req.matchTitle().trim()
             : team1.getName() + " vs " + team2.getName());
@@ -175,16 +236,38 @@ public class MatchService {
         match.setTeam2(team2);
         match.setTournament(tournament);
         match.setMatchDate(req.matchDate());
-        match.setMatchTime(req.matchTime().trim());
+        match.setMatchTime(trimmedTime);
         match.setVenue(req.venue().trim());
-        match.setFormat(req.format().trim());
+        match.setFormat(canonicalFormat);
         match.setOvers(req.overs() != null ? req.overs() : 20);
-        match.setStatus(req.status() != null && !req.status().isBlank() ? req.status().trim().toUpperCase() : "UPCOMING");
+        match.setStatus(validatedStatus);
         match.setTossWinner(req.tossWinner());
         match.setTossDecision(req.tossDecision());
         match.setResultSummary(req.resultSummary());
         match.setWinningTeamName(req.winningTeamName());
         match.setDescription(req.description());
+    }
+
+    private String normalizeAndValidateStatus(String currentStatus, String requestedStatus, boolean isNew) {
+        if (requestedStatus == null || requestedStatus.isBlank()) {
+            throw new IllegalArgumentException("Match status is required");
+        }
+        String next = requestedStatus.trim().toUpperCase(Locale.ENGLISH);
+        if (!VALID_STATUS_TRANSITIONS.containsKey(next)) {
+            throw new IllegalArgumentException("Invalid match status: " + requestedStatus);
+        }
+        if (isNew) {
+            if ("COMPLETED".equals(next)) {
+                throw new IllegalArgumentException("A new match cannot be created directly as COMPLETED");
+            }
+            return next;
+        }
+        String current = currentStatus != null ? currentStatus.trim().toUpperCase(Locale.ENGLISH) : "UPCOMING";
+        Set<String> allowed = VALID_STATUS_TRANSITIONS.getOrDefault(current, Set.of());
+        if (!allowed.contains(next)) {
+            throw new IllegalArgumentException("Invalid status transition from " + current + " to " + next);
+        }
+        return next;
     }
 
     public MatchSummaryDto toDto(Match m) {

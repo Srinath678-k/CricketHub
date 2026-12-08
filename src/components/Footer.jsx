@@ -105,7 +105,7 @@ export default function Footer() {
 
         <div className="footer__bottom">
           <p>&copy; {currentYear} CricketHub. All rights reserved.</p>
-          <p>Phase 1 Frontend Preview &middot; Built for the Global Cricket Community</p>
+          <p>Built for the Global Cricket Community</p>
         </div>
       </div>
     </footer>

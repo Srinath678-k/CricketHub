@@ -16,6 +16,7 @@ import com.crickethub.service.PlayerComparisonService;
 import com.crickethub.service.PlayerService;
 import com.crickethub.service.RankingService;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -128,12 +130,15 @@ public class PlayerController {
                         @PathVariable Long id,
                         @RequestParam(required = false) String format,
                         @RequestParam(required = false) String season,
-                        @RequestParam(required = false) Long tournamentId) {
+                        @RequestParam(required = false) Long tournamentId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+                        @RequestParam(defaultValue = "false") boolean completedOnly) {
                 return ResponseEntity.ok(
                                 ApiResponse.ok(
                                                 "Player career statistics retrieved",
                                                 playerCareerService.getCareerStatistics(id, format, season,
-                                                                tournamentId)));
+                                                                tournamentId, startDate, endDate, completedOnly)));
         }
 
         @GetMapping("/{id}/batting-statistics")
@@ -141,13 +146,16 @@ public class PlayerController {
                         @PathVariable Long id,
                         @RequestParam(required = false) String format,
                         @RequestParam(required = false) String season,
-                        @RequestParam(required = false) Long tournamentId) {
+                        @RequestParam(required = false) Long tournamentId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+                        @RequestParam(defaultValue = "false") boolean completedOnly) {
                 playerService.getPlayerById(id);
                 return ResponseEntity.ok(
                                 ApiResponse.ok(
                                                 "Batting statistics retrieved",
                                                 battingStatisticsService.computeBattingStats(id, format, season,
-                                                                tournamentId)));
+                                                                tournamentId, startDate, endDate, completedOnly)));
         }
 
         @GetMapping("/{id}/bowling-statistics")
@@ -155,13 +163,16 @@ public class PlayerController {
                         @PathVariable Long id,
                         @RequestParam(required = false) String format,
                         @RequestParam(required = false) String season,
-                        @RequestParam(required = false) Long tournamentId) {
+                        @RequestParam(required = false) Long tournamentId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+                        @RequestParam(defaultValue = "false") boolean completedOnly) {
                 playerService.getPlayerById(id);
                 return ResponseEntity.ok(
                                 ApiResponse.ok(
                                                 "Bowling statistics retrieved",
                                                 bowlingStatisticsService.computeBowlingStats(id, format, season,
-                                                                tournamentId)));
+                                                                tournamentId, startDate, endDate, completedOnly)));
         }
 
         @GetMapping("/{id}/match-history")
@@ -169,11 +180,31 @@ public class PlayerController {
                         @PathVariable Long id,
                         @RequestParam(required = false) String format,
                         @RequestParam(required = false) String season,
-                        @RequestParam(required = false) Long tournamentId) {
+                        @RequestParam(required = false) Long tournamentId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
                 return ResponseEntity.ok(
                                 ApiResponse.ok(
                                                 "Player match history retrieved",
-                                                playerCareerService.getMatchHistory(id, format, season, tournamentId)));
+                                                playerCareerService.getMatchHistory(id, format, season, tournamentId,
+                                                                startDate, endDate)));
+        }
+
+        @GetMapping("/{id}/match-history/paged")
+        public ResponseEntity<ApiResponse<PagedResponse<PlayerMatchHistoryDto>>> getMatchHistoryPaged(
+                        @PathVariable Long id,
+                        @RequestParam(required = false) String format,
+                        @RequestParam(required = false) String season,
+                        @RequestParam(required = false) Long tournamentId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+                        @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(defaultValue = "10") int size) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok(
+                                                "Player match history retrieved",
+                                                playerCareerService.getMatchHistoryPaged(id, format, season,
+                                                                tournamentId, startDate, endDate, page, size)));
         }
 
         @GetMapping("/compare")

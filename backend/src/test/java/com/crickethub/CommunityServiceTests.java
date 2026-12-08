@@ -73,7 +73,7 @@ class CommunityServiceTests {
         });
 
         CommunityPostDto dto = communityService.createPost(
-            new CommunityPostDto.CreatePostRequest("ACHIEVEMENT", "Scored 100", "Great knock today", null, null, null),
+            new CommunityPostDto.CreatePostRequest("ACHIEVEMENT", "Scored 100", "Great knock today", null, null, null, null),
             auth
         );
 

@@ -11,11 +11,11 @@ import com.crickethub.entity.NotificationType;
 import com.crickethub.entity.PlayerInningsStats;
 import com.crickethub.repository.MatchRepository;
 import com.crickethub.repository.PlayerInningsStatsRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -52,27 +52,24 @@ public class UserDashboardService {
             .map(FollowingSummaryDto.FollowedTeamDto::id)
             .collect(Collectors.toSet());
 
-        List<Match> allMatches = matchRepository.findAll();
-        List<MatchSummaryDto> liveMatches = allMatches.stream()
-            .filter(m -> "LIVE".equalsIgnoreCase(m.getStatus()))
+        List<MatchSummaryDto> liveMatches = matchRepository
+            .findByStatusIgnoreCaseOrderByMatchDateDesc("LIVE", PageRequest.of(0, 6))
+            .stream()
             .map(this::toMatchDto)
-            .limit(6)
             .toList();
 
-        List<MatchSummaryDto> upcomingFavMatches = allMatches.stream()
-            .filter(m -> "UPCOMING".equalsIgnoreCase(m.getStatus()))
-            .filter(m -> favTeamIds.isEmpty() || involvesAnyTeam(m, favTeamIds))
-            .sorted(Comparator.comparing(Match::getMatchDate))
+        List<Match> upcomingSource = favTeamIds.isEmpty()
+            ? matchRepository.findByStatusIgnoreCaseOrderByMatchDateAsc("UPCOMING", PageRequest.of(0, 6))
+            : matchRepository.findByStatusAndTeamIdsAsc("UPCOMING", favTeamIds, PageRequest.of(0, 6));
+        List<MatchSummaryDto> upcomingFavMatches = upcomingSource.stream()
             .map(this::toMatchDto)
-            .limit(6)
             .toList();
 
-        List<MatchSummaryDto> recentResults = allMatches.stream()
-            .filter(m -> "COMPLETED".equalsIgnoreCase(m.getStatus()))
-            .filter(m -> favTeamIds.isEmpty() || involvesAnyTeam(m, favTeamIds))
-            .sorted(Comparator.comparing(Match::getMatchDate).reversed())
+        List<Match> completedSource = favTeamIds.isEmpty()
+            ? matchRepository.findByStatusIgnoreCaseOrderByMatchDateDesc("COMPLETED", PageRequest.of(0, 6))
+            : matchRepository.findByStatusAndTeamIdsDesc("COMPLETED", favTeamIds, PageRequest.of(0, 6));
+        List<MatchSummaryDto> recentResults = completedSource.stream()
             .map(this::toMatchDto)
-            .limit(6)
             .toList();
 
         List<UserDashboardDto.PlayerPerformanceSummaryDto> playerPerformances = loadPlayerPerformances(following.players());
@@ -105,11 +102,6 @@ public class UserDashboardService {
             .map(FollowingSummaryDto.FollowedTeamDto::id)
             .collect(Collectors.toSet());
 
-        List<Match> allMatches = matchRepository.findAll();
-        List<Match> teamMatches = favTeamIds.isEmpty()
-            ? allMatches
-            : allMatches.stream().filter(m -> involvesAnyTeam(m, favTeamIds)).toList();
-
         List<MatchSummaryDto> upcoming = List.of();
         List<MatchSummaryDto> live = List.of();
         List<MatchSummaryDto> completed = List.of();
@@ -117,27 +109,22 @@ public class UserDashboardService {
         List<NotificationSummaryDto> tournamentUpdates = List.of();
 
         if ("ALL".equals(normalizedFilter) || "UPCOMING".equals(normalizedFilter) || "TEAMS".equals(normalizedFilter)) {
-            upcoming = teamMatches.stream()
-                .filter(m -> "UPCOMING".equalsIgnoreCase(m.getStatus()))
-                .sorted(Comparator.comparing(Match::getMatchDate))
-                .map(this::toMatchDto)
-                .limit(10)
-                .toList();
+            List<Match> src = favTeamIds.isEmpty()
+                ? matchRepository.findByStatusIgnoreCaseOrderByMatchDateAsc("UPCOMING", PageRequest.of(0, 10))
+                : matchRepository.findByStatusAndTeamIdsAsc("UPCOMING", favTeamIds, PageRequest.of(0, 10));
+            upcoming = src.stream().map(this::toMatchDto).toList();
         }
         if ("ALL".equals(normalizedFilter) || "LIVE".equals(normalizedFilter) || "TEAMS".equals(normalizedFilter)) {
-            live = teamMatches.stream()
-                .filter(m -> "LIVE".equalsIgnoreCase(m.getStatus()))
-                .map(this::toMatchDto)
-                .limit(10)
-                .toList();
+            List<Match> src = favTeamIds.isEmpty()
+                ? matchRepository.findByStatusIgnoreCaseOrderByMatchDateDesc("LIVE", PageRequest.of(0, 10))
+                : matchRepository.findByStatusAndTeamIdsDesc("LIVE", favTeamIds, PageRequest.of(0, 10));
+            live = src.stream().map(this::toMatchDto).toList();
         }
         if ("ALL".equals(normalizedFilter) || "COMPLETED".equals(normalizedFilter) || "TEAMS".equals(normalizedFilter)) {
-            completed = teamMatches.stream()
-                .filter(m -> "COMPLETED".equalsIgnoreCase(m.getStatus()))
-                .sorted(Comparator.comparing(Match::getMatchDate).reversed())
-                .map(this::toMatchDto)
-                .limit(10)
-                .toList();
+            List<Match> src = favTeamIds.isEmpty()
+                ? matchRepository.findByStatusIgnoreCaseOrderByMatchDateDesc("COMPLETED", PageRequest.of(0, 10))
+                : matchRepository.findByStatusAndTeamIdsDesc("COMPLETED", favTeamIds, PageRequest.of(0, 10));
+            completed = src.stream().map(this::toMatchDto).toList();
         }
         if ("ALL".equals(normalizedFilter) || "PLAYERS".equals(normalizedFilter)) {
             performances = loadPlayerPerformances(following.players());

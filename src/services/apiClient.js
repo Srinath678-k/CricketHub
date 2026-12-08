@@ -1,6 +1,12 @@
 import axios from 'axios';
 
-const configuredUrl = (import.meta.env.VITE_API_BASE_URL || '').trim();
+function normalizeApiBaseUrl(rawUrl) {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+}
+
+const configuredUrl = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 export const IS_BACKEND_CONFIGURED = Boolean(configuredUrl) || !import.meta.env.PROD;
 
 export const API_BASE_URL =

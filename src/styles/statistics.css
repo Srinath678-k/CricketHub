@@ -14,7 +14,18 @@
   gap: 1.5rem;
 }
 
+.charts-grid--equal {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
 /* Bar Chart for Recent Innings */
+.bar-chart-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .bar-chart {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -25,6 +36,13 @@
   border-radius: var(--radius-md);
   background-color: var(--bg-primary);
   border: 1px solid var(--border-subtle);
+}
+
+.bar-chart--overs {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(46px, 1fr);
+  grid-template-columns: none;
+  min-width: min-content;
 }
 
 .bar-chart__col {

@@ -155,27 +155,13 @@ export default function Notifications() {
 
       <section className="section">
         <div className="container" style={{ maxWidth: '960px' }}>
-          {!isAuthenticated ? (
-            <div className="empty-state">
-              <div className="empty-state__icon">
-                <Bell size={26} />
+          <>
+            {error && (
+              <div className="auth-alert auth-alert--error" role="alert">
+                <AlertCircle size={18} className="auth-alert__icon" />
+                <span>{error}</span>
               </div>
-              <h2 className="empty-state__title">Sign in to view your notifications</h2>
-              <p className="empty-state__desc">
-                Personal match alerts, reminders, and favorite team updates require authentication.
-              </p>
-              <Link to="/login" className="btn btn-primary">
-                Sign In
-              </Link>
-            </div>
-          ) : (
-            <>
-              {error && (
-                <div className="auth-alert auth-alert--error" role="alert">
-                  <AlertCircle size={18} className="auth-alert__icon" />
-                  <span>{error}</span>
-                </div>
-              )}
+            )}
 
               <div
                 className="teams-toolbar"
@@ -287,7 +273,6 @@ export default function Notifications() {
                 </div>
               )}
             </>
-          )}
         </div>
       </section>
     </>

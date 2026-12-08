@@ -19,7 +19,14 @@ import EmptyState from '../../components/EmptyState';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import Modal from '../../components/Modal';
 import { useAuth } from '../../context/AuthContext';
-import { fetchTeamById } from '../../services/api/teamsApi';
+import {
+  addSquadMemberApi,
+  assignTeamLeadershipApi,
+  fetchTeamById,
+  removeSquadMemberApi,
+  setTeamStatusApi,
+} from '../../services/api/teamsApi';
+import { fetchPlayers } from '../../services/api/playersApi';
 import { fetchMatches } from '../../services/api/matchesApi';
 import {
   fetchFollowingApi,
@@ -49,11 +56,19 @@ const TABS = [
 
 export default function TeamDetails() {
   const { id } = useParams();
-  const { isAuthenticated, isCaptainOf } = useAuth();
+  const { isAuthenticated, isAdmin, isCaptainOf } = useAuth();
 
   const [team, setTeam] = useState(null);
   const [teamMatches, setTeamMatches] = useState([]);
   const [joinRequests, setJoinRequests] = useState([]);
+  const [availablePlayers, setAvailablePlayers] = useState([]);
+  const [squadSearch, setSquadSearch] = useState('');
+  const [squadRoleFilter, setSquadRoleFilter] = useState('');
+  const [addPlayerId, setAddPlayerId] = useState('');
+  const [addPlayerRole, setAddPlayerRole] = useState('');
+  const [captainPlayerId, setCaptainPlayerId] = useState('');
+  const [viceCaptainPlayerId, setViceCaptainPlayerId] = useState('');
+  const [savingSquad, setSavingSquad] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -72,7 +87,15 @@ export default function TeamDetails() {
         fetchMatches({ teamId: id, size: 12 }).catch(() => ({ items: [] })),
       ]);
       setTeam(teamData);
+      setCaptainPlayerId(teamData?.captainPlayerId ? String(teamData.captainPlayerId) : '');
+      setViceCaptainPlayerId(teamData?.viceCaptainPlayerId ? String(teamData.viceCaptainPlayerId) : '');
       setTeamMatches(matchData?.items || []);
+
+      if (isAuthenticated && (isAdmin || isCaptainOf(teamData))) {
+        fetchPlayers({ size: 100 })
+          .then((res) => setAvailablePlayers(res?.items || []))
+          .catch(() => setAvailablePlayers([]));
+      }
 
       if (isAuthenticated && isCaptainOf(teamData)) {
         const reqs = await fetchTeamJoinRequestsApi(id).catch(() => []);
@@ -187,7 +210,85 @@ export default function TeamDetails() {
 
   const squad = team.players || team.squadPlayers || [];
   const isCaptain = isCaptainOf(team);
+  const canManageSquad = isAdmin || isCaptain;
   const logoSrc = resolveUploadUrl(team.logoUrl);
+
+  const filteredSquad = squad.filter((p) => {
+    const q = squadSearch.trim().toLowerCase();
+    const matchesSearch = !q || (p.fullName || '').toLowerCase().includes(q);
+    const matchesRole = !squadRoleFilter || (p.playingRole || '').toLowerCase() === squadRoleFilter.toLowerCase();
+    return matchesSearch && matchesRole;
+  });
+
+  const handleAddSquadMember = async (e) => {
+    e.preventDefault();
+    if (!addPlayerId) return;
+    setSavingSquad(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const updated = await addSquadMemberApi(id, {
+        playerId: Number(addPlayerId),
+        playingRole: addPlayerRole || undefined,
+      });
+      setTeam(updated);
+      setAddPlayerId('');
+      setAddPlayerRole('');
+      setFeedback({ type: 'success', message: 'Player added to squad.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to add player to squad.' });
+    } finally {
+      setSavingSquad(false);
+    }
+  };
+
+  const handleRemoveSquadMember = async (playerId, playerName) => {
+    if (!window.confirm(`Remove ${playerName} from ${team.name}? Historical match records will be preserved.`)) {
+      return;
+    }
+    setSavingSquad(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const updated = await removeSquadMemberApi(id, playerId);
+      setTeam(updated);
+      setFeedback({ type: 'success', message: `${playerName} removed from active squad.` });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to remove player from squad.' });
+    } finally {
+      setSavingSquad(false);
+    }
+  };
+
+  const handleSaveLeadership = async (e) => {
+    e.preventDefault();
+    setSavingSquad(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const updated = await assignTeamLeadershipApi(id, {
+        captainPlayerId: captainPlayerId ? Number(captainPlayerId) : null,
+        viceCaptainPlayerId: viceCaptainPlayerId ? Number(viceCaptainPlayerId) : null,
+      });
+      setTeam(updated);
+      setFeedback({ type: 'success', message: 'Team leadership updated.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to update leadership.' });
+    } finally {
+      setSavingSquad(false);
+    }
+  };
+
+  const handleToggleTeamStatus = async () => {
+    const nextActive = team.active === false;
+    if (!nextActive && !window.confirm(`Deactivate ${team.name}? Historical match and stats records will be preserved.`)) {
+      return;
+    }
+    try {
+      const updated = await setTeamStatusApi(id, nextActive);
+      setTeam(updated);
+      setFeedback({ type: 'success', message: nextActive ? 'Team reactivated.' : 'Team archived/deactivated.' });
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to update team status.' });
+    }
+  };
 
   return (
     <section className="section">
@@ -343,39 +444,178 @@ export default function TeamDetails() {
         )}
 
         {activeTab === 'players' && (
-          <div className="dash-panel">
-            <div className="dash-panel__header">
-              <h2 className="dash-panel__title">Squad Roster ({squad.length})</h2>
-              <button type="button" className="btn btn-sm btn-secondary" onClick={handleCopyInviteLink}>
-                <Copy size={14} /> Copy Invite Link
-              </button>
-            </div>
-            {squad.length === 0 ? (
-              <EmptyState
-                icon={Users}
-                title="No players have joined yet"
-                reason="Share your team invite link so players can request to join your squad."
-                primaryAction={{ label: 'Copy Invite Link', onClick: handleCopyInviteLink }}
-              />
-            ) : (
-              <div className="request-list">
-                {squad.map((p) => (
-                  <div key={p.id} className="request-row">
-                    <div className="request-row__info">
-                      <Link to={`/players/${p.id}`} className="request-row__title">
-                        {p.fullName}
-                      </Link>
-                      <span className="request-row__meta">
-                        {p.playingRole} &bull; {p.battingStyle || 'Batter'}
-                      </span>
-                    </div>
-                    <Link to={`/players/${p.id}`} className="btn btn-sm btn-secondary">
-                      Profile
-                    </Link>
-                  </div>
-                ))}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            {canManageSquad && (
+              <div className="dash-panel">
+                <div className="dash-panel__header">
+                  <h2 className="dash-panel__title">Manage Squad &amp; Leadership</h2>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      onClick={handleToggleTeamStatus}
+                    >
+                      {team.active === false ? 'Reactivate Team' : 'Archive Team'}
+                    </button>
+                  )}
+                </div>
+
+                <form onSubmit={handleAddSquadMember} className="teams-filter-grid" style={{ marginBottom: '1rem' }}>
+                  <select
+                    value={addPlayerId}
+                    onChange={(e) => setAddPlayerId(e.target.value)}
+                    aria-label="Select existing player to add"
+                    className="teams-filter-select"
+                  >
+                    <option value="">Select existing player...</option>
+                    {availablePlayers
+                      .filter((p) => !squad.some((s) => Number(s.id) === Number(p.id)))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.fullName} ({p.playingRole})
+                        </option>
+                      ))}
+                  </select>
+
+                  <select
+                    value={addPlayerRole}
+                    onChange={(e) => setAddPlayerRole(e.target.value)}
+                    aria-label="Assign squad role"
+                    className="teams-filter-select"
+                  >
+                    <option value="">Keep Player Role</option>
+                    {PLAYER_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button type="submit" className="btn btn-primary" disabled={!addPlayerId || savingSquad}>
+                    <UserPlus size={15} /> Add to Squad
+                  </button>
+                </form>
+
+                <form onSubmit={handleSaveLeadership} className="teams-filter-grid">
+                  <select
+                    value={captainPlayerId}
+                    onChange={(e) => setCaptainPlayerId(e.target.value)}
+                    aria-label="Assign team captain"
+                    className="teams-filter-select"
+                  >
+                    <option value="">Captain (Unassigned)</option>
+                    {squad.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        Captain: {p.fullName}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={viceCaptainPlayerId}
+                    onChange={(e) => setViceCaptainPlayerId(e.target.value)}
+                    aria-label="Assign team vice-captain"
+                    className="teams-filter-select"
+                  >
+                    <option value="">Vice-Captain (Unassigned)</option>
+                    {squad
+                      .filter((p) => String(p.id) !== String(captainPlayerId))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          Vice-Captain: {p.fullName}
+                        </option>
+                      ))}
+                  </select>
+
+                  <button type="submit" className="btn btn-secondary" disabled={savingSquad}>
+                    Save Leadership
+                  </button>
+                </form>
               </div>
             )}
+
+            <div className="dash-panel">
+              <div className="dash-panel__header">
+                <h2 className="dash-panel__title">Squad Roster ({filteredSquad.length} / {squad.length})</h2>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={handleCopyInviteLink}>
+                  <Copy size={14} /> Copy Invite Link
+                </button>
+              </div>
+
+              {squad.length > 0 && (
+                <div className="teams-filter-grid teams-filter-grid--2" style={{ marginBottom: '1rem' }}>
+                  <input
+                    type="text"
+                    value={squadSearch}
+                    onChange={(e) => setSquadSearch(e.target.value)}
+                    placeholder="Search squad members..."
+                    aria-label="Search squad members"
+                    className="teams-filter-select"
+                  />
+                  <select
+                    value={squadRoleFilter}
+                    onChange={(e) => setSquadRoleFilter(e.target.value)}
+                    aria-label="Filter squad by role"
+                    className="teams-filter-select"
+                  >
+                    <option value="">All Roles</option>
+                    {PLAYER_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {filteredSquad.length === 0 ? (
+                <EmptyState
+                  icon={Users}
+                  title={squad.length === 0 ? 'No players have joined yet' : 'No matching squad members'}
+                  reason={
+                    squad.length === 0
+                      ? 'Add existing players or share your team invite link so players can request to join your squad.'
+                      : 'Try clearing the search or role filter.'
+                  }
+                  primaryAction={{ label: 'Copy Invite Link', onClick: handleCopyInviteLink }}
+                />
+              ) : (
+                <div className="request-list">
+                  {filteredSquad.map((p) => {
+                    const isCap = Number(team.captainPlayerId) === Number(p.id);
+                    const isVc = Number(team.viceCaptainPlayerId) === Number(p.id);
+                    return (
+                      <div key={p.id} className="request-row">
+                        <div className="request-row__info">
+                          <Link to={`/players/${p.id}`} className="request-row__title">
+                            {p.fullName}
+                            {isCap ? ' (C)' : isVc ? ' (VC)' : ''}
+                          </Link>
+                          <span className="request-row__meta">
+                            {p.playingRole} &bull; {p.battingStyle || 'Batter'}
+                          </span>
+                        </div>
+                        <div className="request-row__actions">
+                          <Link to={`/players/${p.id}`} className="btn btn-sm btn-secondary">
+                            Profile
+                          </Link>
+                          {canManageSquad && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              disabled={savingSquad}
+                              onClick={() => handleRemoveSquadMember(p.id, p.fullName)}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

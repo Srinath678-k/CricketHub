@@ -5,10 +5,13 @@ import DashboardLayout from './layouts/DashboardLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 import LoadingSkeleton from './components/LoadingSkeleton';
 import { ToastProvider } from './context/ToastContext';
+import { NotificationProvider } from './context/NotificationContext';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
+import VerifyEmail from './pages/VerifyEmail';
+import ResetPassword from './pages/ResetPassword';
 import NotFound from './pages/NotFound';
 
 const ExploreTeams = lazy(() => import('./pages/teams/ExploreTeams'));
@@ -45,7 +48,8 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 export default function App() {
   return (
     <ToastProvider>
-      <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <NotificationProvider>
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Suspense fallback={<div className="container" style={{ paddingBlock: '3rem' }}><LoadingSkeleton count={3} /></div>}>
         <Routes>
         <Route element={<MainLayout />}>
@@ -71,6 +75,8 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="*" element={<NotFound />} />
         </Route>
 
@@ -110,6 +116,7 @@ export default function App() {
       </Routes>
         </Suspense>
       </BrowserRouter>
+      </NotificationProvider>
     </ToastProvider>
   );
 }

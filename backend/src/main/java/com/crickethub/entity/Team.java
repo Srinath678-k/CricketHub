@@ -80,6 +80,17 @@ public class Team extends BaseEntity {
     @JoinColumn(name = "captain_user_id")
     private User captain;
 
+    @ManyToOne
+    @JoinColumn(name = "captain_player_id")
+    private Player captainPlayer;
+
+    @ManyToOne
+    @JoinColumn(name = "vice_captain_player_id")
+    private Player viceCaptainPlayer;
+
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
     @OneToMany(mappedBy = "currentTeam")
     private Set<Player> squadPlayers = new HashSet<>();
 
@@ -196,6 +207,30 @@ public class Team extends BaseEntity {
 
     public void setCaptain(User captain) {
         this.captain = captain;
+    }
+
+    public Player getCaptainPlayer() {
+        return captainPlayer;
+    }
+
+    public void setCaptainPlayer(Player captainPlayer) {
+        this.captainPlayer = captainPlayer;
+    }
+
+    public Player getViceCaptainPlayer() {
+        return viceCaptainPlayer;
+    }
+
+    public void setViceCaptainPlayer(Player viceCaptainPlayer) {
+        this.viceCaptainPlayer = viceCaptainPlayer;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 
     public Set<Player> getSquadPlayers() {

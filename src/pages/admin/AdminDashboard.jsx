@@ -14,10 +14,14 @@ import EmptyState from '../../components/EmptyState';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
 import {
+  adminDeleteCommentApi,
   adminDeleteMatchApi,
+  adminDeletePostApi,
   adminDeleteTeamApi,
   adminDeleteTournamentApi,
+  fetchAdminAuditLogsApi,
   fetchAdminOverviewApi,
+  fetchAdminPostsApi,
   fetchAdminUsersApi,
   updateAdminUserRoleApi,
   updateAdminUserStatusApi,
@@ -32,6 +36,8 @@ const TABS = [
   { id: 'teams', label: 'Teams' },
   { id: 'matches', label: 'Matches' },
   { id: 'tournaments', label: 'Tournaments' },
+  { id: 'moderation', label: 'Moderation' },
+  { id: 'audit', label: 'Audit Log' },
 ];
 
 export default function AdminDashboard() {
@@ -42,6 +48,10 @@ export default function AdminDashboard() {
   const [teams, setTeams] = useState([]);
   const [matches, setMatches] = useState([]);
   const [tournaments, setTournaments] = useState([]);
+  const [adminPosts, setAdminPosts] = useState([]);
+  const [postsPage, setPostsPage] = useState(0);
+  const [postsMeta, setPostsMeta] = useState({ page: 0, totalPages: 0, totalElements: 0 });
+  const [auditLogs, setAuditLogs] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,24 +65,46 @@ export default function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [ov, us, tm, mt, tr] = await Promise.all([
+      const [ov, us, tm, mt, tr, postsRes, logs] = await Promise.all([
         fetchAdminOverviewApi(),
         fetchAdminUsersApi(userSearch),
         fetchTeams({ size: 50 }),
         fetchMatches({ size: 50 }),
         fetchTournaments({ size: 50 }),
+        fetchAdminPostsApi({ page: postsPage, size: 30 }),
+        fetchAdminAuditLogsApi(),
       ]);
       setOverview(ov);
       setUsers(us || []);
       setTeams(tm?.items || []);
       setMatches(mt?.items || []);
       setTournaments(tr?.items || []);
+      const postItems = Array.isArray(postsRes) ? postsRes : postsRes?.items || [];
+      setAdminPosts(postItems);
+      setPostsMeta({
+        page: postsRes?.page ?? 0,
+        totalPages: postsRes?.totalPages ?? (postItems.length > 0 ? 1 : 0),
+        totalElements: postsRes?.totalElements ?? postItems.length,
+      });
+      setAuditLogs(logs || []);
     } catch (err) {
       setError(err.normalizedMessage || 'Unable to load admin console.');
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, userSearch]);
+  }, [isAdmin, userSearch, postsPage]);
+
+  const runAdminAction = async (actionFn, successMsg) => {
+    setError('');
+    setFeedback('');
+    try {
+      await actionFn();
+      setFeedback(successMsg);
+      await loadAll();
+    } catch (err) {
+      setError(err?.normalizedMessage || err?.response?.data?.message || 'Admin action failed.');
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(loadAll, 200);
@@ -161,10 +193,9 @@ export default function AdminDashboard() {
                         className="teams-filter-select"
                         value={u.accountRole}
                         aria-label={`Role for ${u.username}`}
-                        onChange={async (e) => {
-                          await updateAdminUserRoleApi(u.id, e.target.value);
-                          setFeedback(`Updated role for ${u.username}.`);
-                          loadAll();
+                        onChange={(e) => {
+                          const nextRole = e.target.value;
+                          runAdminAction(() => updateAdminUserRoleApi(u.id, nextRole), `Updated role for ${u.username}.`);
                         }}
                       >
                         <option value="PLAYER">PLAYER</option>
@@ -175,11 +206,12 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         className="btn btn-sm btn-secondary"
-                        onClick={async () => {
-                          await updateAdminUserStatusApi(u.id, !u.active);
-                          setFeedback(`${u.active ? 'Blocked' : 'Unblocked'} ${u.username}.`);
-                          loadAll();
-                        }}
+                        onClick={() =>
+                          runAdminAction(
+                            () => updateAdminUserStatusApi(u.id, !u.active),
+                            `${u.active ? 'Blocked' : 'Unblocked'} ${u.username}.`
+                          )
+                        }
                       >
                         <Ban size={14} /> {u.active ? 'Block' : 'Unblock'}
                       </button>
@@ -204,11 +236,7 @@ export default function AdminDashboard() {
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
-                      onClick={async () => {
-                        await adminDeleteTeamApi(t.id);
-                        setFeedback(`Deleted team ${t.name}.`);
-                        loadAll();
-                      }}
+                      onClick={() => runAdminAction(() => adminDeleteTeamApi(t.id), `Deleted team ${t.name}.`)}
                     >
                       <Trash2 size={14} /> Delete
                     </button>
@@ -232,11 +260,7 @@ export default function AdminDashboard() {
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
-                      onClick={async () => {
-                        await adminDeleteMatchApi(m.id);
-                        setFeedback('Match removed.');
-                        loadAll();
-                      }}
+                      onClick={() => runAdminAction(() => adminDeleteMatchApi(m.id), 'Match removed.')}
                     >
                       <Trash2 size={14} /> Delete
                     </button>
@@ -260,14 +284,102 @@ export default function AdminDashboard() {
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
-                      onClick={async () => {
-                        await adminDeleteTournamentApi(tr.id);
-                        setFeedback(`Deleted tournament ${tr.name}.`);
-                        loadAll();
-                      }}
+                      onClick={() => runAdminAction(() => adminDeleteTournamentApi(tr.id), `Deleted tournament ${tr.name}.`)}
                     >
                       <Trash2 size={14} /> Delete
                     </button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeTab === 'moderation' && (
+            <div className="request-list">
+              {adminPosts.length === 0 ? (
+                <p className="team-card__summary">No community posts to moderate.</p>
+              ) : (
+                adminPosts.map((post) => (
+                  <div key={post.id} className="request-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.6rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      <div className="request-row__info">
+                        <span className="request-row__title">
+                          {post.title || '(Untitled Post)'} &mdash; {post.authorName}
+                        </span>
+                        <span className="request-row__meta">
+                          {post.category} &bull; {post.likesCount || 0} likes &bull; {post.commentsCount || 0} comments
+                        </span>
+                        <p style={{ margin: '0.35rem 0 0', fontSize: '0.9rem' }}>{post.content}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => runAdminAction(() => adminDeletePostApi(post.id), `Removed post #${post.id}.`)}
+                      >
+                        <Trash2 size={14} /> Remove Post
+                      </button>
+                    </div>
+                    {(post.comments || []).length > 0 && (
+                      <div style={{ paddingLeft: '0.75rem', borderLeft: '2px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                        {post.comments.map((c) => (
+                          <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
+                            <span><strong>{c.authorName}:</strong> {c.content}</span>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-ghost"
+                              onClick={() => runAdminAction(() => adminDeleteCommentApi(c.id), `Removed comment #${c.id}.`)}
+                            >
+                              <Trash2 size={12} /> Remove
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+              {postsMeta.totalPages > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.75rem' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={postsPage <= 0}
+                    onClick={() => setPostsPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="team-card__summary">
+                    Page {postsPage + 1} of {postsMeta.totalPages} ({postsMeta.totalElements} posts)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={postsPage + 1 >= postsMeta.totalPages}
+                    onClick={() => setPostsPage((p) => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'audit' && (
+            <div className="request-list">
+              {auditLogs.length === 0 ? (
+                <p className="team-card__summary">No admin audit events recorded yet.</p>
+              ) : (
+                auditLogs.map((log) => (
+                  <div key={log.id} className="request-row">
+                    <div className="request-row__info">
+                      <span className="request-row__title">
+                        {log.action} &bull; {log.targetType} #{log.targetId}
+                      </span>
+                      <span className="request-row__meta">
+                        By {log.adminName || log.actorUsername || 'admin'} &bull; {log.details || 'No details'} &bull;{' '}
+                        {log.createdAt ? new Date(log.createdAt).toLocaleString() : ''}
+                      </span>
+                    </div>
                   </div>
                 ))
               )}

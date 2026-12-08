@@ -59,6 +59,10 @@ const PAGE_TITLES = {
     title: 'Settings',
     subtitle: 'Account, appearance, and notification preferences',
   },
+  '/dashboard/admin': {
+    title: 'Admin Console',
+    subtitle: 'Platform users, teams, matches, and tournament moderation',
+  },
   '/admin': {
     title: 'Admin Console',
     subtitle: 'Platform users, teams, matches, and tournament moderation',

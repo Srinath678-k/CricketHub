@@ -33,4 +33,10 @@ public class UploadController {
         String url = fileStorageService.storeImage(file, "players");
         return ResponseEntity.ok(ApiResponse.ok("Player photo uploaded", Map.of("url", url)));
     }
+
+    @PostMapping(value = "/community-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Map<String, String>>> uploadCommunityImage(@RequestParam("file") MultipartFile file) {
+        String url = fileStorageService.storeImage(file, "community");
+        return ResponseEntity.ok(ApiResponse.ok("Community image uploaded", Map.of("url", url)));
+    }
 }

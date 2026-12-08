@@ -20,8 +20,20 @@ public record PlayingXiDto(
         String playingRole,
         int battingOrder,
         boolean captain,
-        boolean wicketkeeper
-    ) {}
+        boolean wicketkeeper,
+        boolean substitute
+    ) {
+        public PlayingXiEntryDto(
+            Long playerId,
+            String playerName,
+            String playingRole,
+            int battingOrder,
+            boolean captain,
+            boolean wicketkeeper
+        ) {
+            this(playerId, playerName, playingRole, battingOrder, captain, wicketkeeper, false);
+        }
+    }
 
     public record SetPlayingXiRequest(
         @NotNull(message = "Team ID is required")
@@ -34,8 +46,13 @@ public record PlayingXiDto(
 
     public record PlayingXiPlayerInput(
         @NotNull Long playerId,
-        @Min(1) @Max(11) int battingOrder,
+        @Min(1) @Max(15) int battingOrder,
         boolean captain,
-        boolean wicketkeeper
-    ) {}
+        boolean wicketkeeper,
+        boolean substitute
+    ) {
+        public PlayingXiPlayerInput(Long playerId, int battingOrder, boolean captain, boolean wicketkeeper) {
+            this(playerId, battingOrder, captain, wicketkeeper, false);
+        }
+    }
 }

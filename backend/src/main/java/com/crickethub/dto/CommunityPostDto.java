@@ -15,6 +15,7 @@ public record CommunityPostDto(
     String category,
     String title,
     String content,
+    String imageUrl,
     Long relatedMatchId,
     Long relatedTeamId,
     Long relatedPlayerId,
@@ -41,9 +42,23 @@ public record CommunityPostDto(
         @NotBlank(message = "Post content is required")
         @Size(max = 1500)
         String content,
+        @Size(max = 500)
+        String imageUrl,
         Long relatedMatchId,
         Long relatedTeamId,
         Long relatedPlayerId
+    ) {
+    }
+
+    public record UpdatePostRequest(
+        String category,
+        @Size(max = 160)
+        String title,
+        @NotBlank(message = "Post content is required")
+        @Size(max = 1500)
+        String content,
+        @Size(max = 500)
+        String imageUrl
     ) {
     }
 

@@ -20,6 +20,26 @@ public record RecordDeliveryRequest(
     Long nextBatterId,
     Long nextBowlerId,
     Integer expectedSequenceNumber,
-    String commentary
+    String commentary,
+    Long fielderId,
+    Long assistFielderId
 ) {
+    public RecordDeliveryRequest(
+        Integer runsScored,
+        String extraType,
+        Integer extraRuns,
+        boolean wicket,
+        String wicketType,
+        Long dismissedPlayerId,
+        Long nextBatterId,
+        Long nextBowlerId,
+        Integer expectedSequenceNumber,
+        String commentary
+    ) {
+        this(
+            runsScored, extraType, extraRuns, wicket, wicketType,
+            dismissedPlayerId, nextBatterId, nextBowlerId, expectedSequenceNumber, commentary,
+            null, null
+        );
+    }
 }

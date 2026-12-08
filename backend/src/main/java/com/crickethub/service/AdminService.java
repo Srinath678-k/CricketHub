@@ -44,13 +44,9 @@ public class AdminService {
     @Transactional(readOnly = true)
     public AdminOverviewDto getOverview() {
         Instant sevenDaysAgo = Instant.now().minus(7, ChronoUnit.DAYS);
-        long usersLast7 = userRepository.findAll().stream()
-            .filter(u -> u.getCreatedAt() != null && u.getCreatedAt().isAfter(sevenDaysAgo))
-            .count();
-        long matchesLast7 = matchRepository.findAll().stream()
-            .filter(m -> m.getCreatedAt() != null && m.getCreatedAt().isAfter(sevenDaysAgo))
-            .count();
-        long activeMatches = matchRepository.findByStatusIgnoreCase("LIVE").size();
+        long usersLast7 = userRepository.countByCreatedAtAfter(sevenDaysAgo);
+        long matchesLast7 = matchRepository.countByCreatedAtAfter(sevenDaysAgo);
+        long activeMatches = matchRepository.countByStatusIgnoreCase("LIVE");
 
         return new AdminOverviewDto(
             userRepository.count(),
@@ -66,12 +62,11 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public List<UserSummaryDto> getUsers(String search) {
-        String q = search != null ? search.trim().toLowerCase(Locale.ENGLISH) : "";
-        return userRepository.findAll().stream()
-            .filter(u -> q.isEmpty()
-                || u.getFullName().toLowerCase(Locale.ENGLISH).contains(q)
-                || u.getEmail().toLowerCase(Locale.ENGLISH).contains(q)
-                || u.getUsername().toLowerCase(Locale.ENGLISH).contains(q))
+        String q = search != null ? search.trim() : "";
+        List<User> matched = q.isEmpty()
+            ? userRepository.findAllByOrderByIdDesc()
+            : userRepository.searchUsers(q);
+        return matched.stream()
             .map(u -> new UserSummaryDto(
                 u.getId(),
                 u.getFullName(),
@@ -103,9 +98,17 @@ public class AdminService {
 
     @Transactional
     public UserSummaryDto updateUserRole(Long userId, String roleName) {
+        if (roleName == null || roleName.isBlank()) {
+            throw new IllegalArgumentException("Role is required");
+        }
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
-        Role role = Role.valueOf(roleName.trim().toUpperCase(Locale.ENGLISH));
+        Role role;
+        try {
+            role = Role.valueOf(roleName.trim().toUpperCase(Locale.ENGLISH));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid role: " + roleName);
+        }
         user.setAccountRole(role);
         User saved = userRepository.save(user);
         return new UserSummaryDto(

@@ -13,11 +13,16 @@ export default function BallControls({
   disabled,
   strikerName,
   nonStrikerName,
+  fieldingPlayers = [],
 }) {
   const [showWicketPanel, setShowWicketPanel] = useState(false);
   const [wicketType, setWicketType] = useState('BOWLED');
   const [dismissedSide, setDismissedSide] = useState('striker');
+  const [fielderId, setFielderId] = useState('');
+  const [assistFielderId, setAssistFielderId] = useState('');
   const [extraAdditionalRuns, setExtraAdditionalRuns] = useState(0);
+
+  const needsFielder = wicketType === 'CAUGHT' || wicketType === 'RUN_OUT' || wicketType === 'STUMPED';
 
   const handleUndoClick = () => {
     if (window.confirm('Undo the last recorded delivery?')) {
@@ -30,7 +35,11 @@ export default function BallControls({
       type: 'wicket',
       wicketType,
       dismissedSide,
+      fielderId: needsFielder && fielderId ? Number(fielderId) : null,
+      assistFielderId: wicketType === 'RUN_OUT' && assistFielderId ? Number(assistFielderId) : null,
     });
+    setFielderId('');
+    setAssistFielderId('');
     setShowWicketPanel(false);
   };
 
@@ -208,6 +217,52 @@ export default function BallControls({
                 </select>
               </div>
             </div>
+
+            {needsFielder && (
+              <div className="form-grid-2" style={{ marginTop: '0.75rem' }}>
+                <div className="form-field">
+                  <label htmlFor="wicket-fielder-select" className="form-field__label">
+                    {wicketType === 'STUMPED' ? 'Wicketkeeper (Optional)' : 'Fielder (Optional)'}
+                  </label>
+                  <select
+                    id="wicket-fielder-select"
+                    value={fielderId}
+                    onChange={(e) => setFielderId(e.target.value)}
+                    className="form-field__select"
+                  >
+                    <option value="">Select fielder...</option>
+                    {fieldingPlayers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {wicketType === 'RUN_OUT' && (
+                  <div className="form-field">
+                    <label htmlFor="wicket-assist-fielder-select" className="form-field__label">
+                      Assist Fielder (Optional)
+                    </label>
+                    <select
+                      id="wicket-assist-fielder-select"
+                      value={assistFielderId}
+                      onChange={(e) => setAssistFielderId(e.target.value)}
+                      className="form-field__select"
+                    >
+                      <option value="">None</option>
+                      {fieldingPlayers
+                        .filter((p) => String(p.id) !== String(fielderId))
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.fullName}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="edit-form-actions">
               <button

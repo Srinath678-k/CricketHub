@@ -79,3 +79,43 @@ export async function fetchCompletedFixturesApi() {
   const { data } = await apiClient.get('/fixtures/completed');
   return data?.data || [];
 }
+
+export async function setTournamentStatusApi(id, status) {
+  const { data } = await apiClient.patch(`/tournaments/${id}/status`, { status });
+  return data?.data;
+}
+
+export async function fetchTournamentRegistrationsApi(id) {
+  const { data } = await apiClient.get(`/tournaments/${id}/teams`);
+  return data?.data || [];
+}
+
+export async function registerTeamForTournamentApi(id, teamId) {
+  const { data } = await apiClient.post(`/tournaments/${id}/teams/register`, { teamId });
+  return data?.data;
+}
+
+export async function reviewTournamentRegistrationApi(id, teamId, status) {
+  const { data } = await apiClient.patch(`/tournaments/${id}/teams/${teamId}/status`, { status });
+  return data?.data;
+}
+
+export async function previewTournamentFixturesApi(id, payload) {
+  const { data } = await apiClient.post(`/tournaments/${id}/fixtures/preview`, payload);
+  return data?.data;
+}
+
+export async function generateTournamentFixturesApi(id, payload) {
+  const { data } = await apiClient.post(`/tournaments/${id}/fixtures/generate`, payload);
+  return data?.data || [];
+}
+
+export async function recalculateTournamentStandingsApi(id) {
+  const { data } = await apiClient.post(`/tournaments/${id}/standings/recalculate`);
+  return data?.data;
+}
+
+export async function advanceKnockoutRoundApi(id, payload = {}) {
+  const { data } = await apiClient.post(`/tournaments/${id}/knockout/advance`, payload);
+  return data?.data || [];
+}

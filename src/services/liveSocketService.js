@@ -3,6 +3,7 @@ import SockJS from 'sockjs-client';
 import { API_BASE_URL, IS_BACKEND_CONFIGURED, getBearerToken } from './apiClient';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
+let activeUserNotifCleanup = null;
 
 function createStompSubscription({ topic, onMessage, onConnectionChange, headers = {} }) {
   if (!IS_BACKEND_CONFIGURED || !API_BASE_URL) {
@@ -87,17 +88,37 @@ export function subscribeToLiveScore(matchId, onScoreUpdate, onConnectionChange)
 }
 
 /**
- * Connects to Spring Boot STOMP WebSocket (/ws) with JWT credentials and
- * subscribes to private user notifications (/user/queue/notifications).
+ * Disconnects any active private user notification STOMP subscription.
+ */
+export function disconnectUserNotifications() {
+  if (activeUserNotifCleanup) {
+    const cleanup = activeUserNotifCleanup;
+    activeUserNotifCleanup = null;
+    cleanup();
+  }
+}
+
+/**
+ * Connects to Spring Boot STOMP WebSocket (/ws) with JWT credentials (in-memory Bearer
+ * or HttpOnly cookie on SockJS handshake) and maintains a single active subscription to
+ * private user notifications (/user/queue/notifications).
  */
 export function subscribeToUserNotifications(onNotification, onConnectionChange) {
+  disconnectUserNotifications();
   const token = getBearerToken();
-  return createStompSubscription({
+  const cleanup = createStompSubscription({
     topic: '/user/queue/notifications',
     onMessage: onNotification,
     onConnectionChange,
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  activeUserNotifCleanup = cleanup;
+  return () => {
+    if (activeUserNotifCleanup === cleanup) {
+      activeUserNotifCleanup = null;
+    }
+    cleanup();
+  };
 }
 
 /**

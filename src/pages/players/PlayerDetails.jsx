@@ -27,9 +27,11 @@ import {
   updatePlayer,
 } from '../../services/api/playersApi';
 import {
-  fetchPlayerMatchHistory,
+  fetchPlayerMatchHistoryPaged,
   fetchPlayerStatistics,
 } from '../../services/api/analyticsApi';
+import { fetchTournaments } from '../../services/api/tournamentsApi';
+import PlayerAnalyticsCharts from '../../components/PlayerAnalyticsCharts';
 import { fetchPlayerRankingHistory } from '../../services/api/rankingsApi';
 import {
   fetchFollowingApi,
@@ -39,6 +41,8 @@ import {
 import { recordUserActivityApi, resolveUploadUrl } from '../../services/api/userProfileApi';
 import '../../styles/profile.css';
 import '../../styles/dashboard.css';
+import '../../styles/statistics.css';
+import '../../styles/points-table.css';
 
 export default function PlayerDetails() {
   const { id } = useParams();
@@ -48,11 +52,27 @@ export default function PlayerDetails() {
   const [player, setPlayer] = useState(null);
   const [careerStats, setCareerStats] = useState(null);
   const [matchHistory, setMatchHistory] = useState([]);
+  const [historyMeta, setHistoryMeta] = useState({ page: 0, totalPages: 0, totalElements: 0 });
+  const [historyPage, setHistoryPage] = useState(0);
+  const [tournaments, setTournaments] = useState([]);
   const [rankingHistory, setRankingHistory] = useState(null);
   const [rankingCategory, setRankingCategory] = useState('BATTING');
   const [formatFilter, setFormatFilter] = useState('');
   const [seasonFilter, setSeasonFilter] = useState('');
+  const [tournamentFilter, setTournamentFilter] = useState('');
+  const [startDateFilter, setStartDateFilter] = useState('');
+  const [endDateFilter, setEndDateFilter] = useState('');
   const [isFollowingPlayer, setIsFollowingPlayer] = useState(false);
+
+  useEffect(() => {
+    fetchTournaments({ size: 50 })
+      .then((res) => setTournaments(res?.items || []))
+      .catch(() => setTournaments([]));
+  }, []);
+
+  useEffect(() => {
+    setHistoryPage(0);
+  }, [formatFilter, seasonFilter, tournamentFilter, startDateFilter, endDateFilter, id]);
 
   useEffect(() => {
     if (!isAuthenticated || !id) return;
@@ -92,22 +112,30 @@ export default function PlayerDetails() {
     const params = {
       format: formatFilter || undefined,
       season: seasonFilter.trim() || undefined,
+      tournamentId: tournamentFilter ? Number(tournamentFilter) : undefined,
+      startDate: startDateFilter || undefined,
+      endDate: endDateFilter || undefined,
     };
 
     Promise.all([
       fetchPlayerById(id),
       fetchPlayerStatistics(id, params).catch(() => null),
-      fetchPlayerMatchHistory(id, params).catch(() => []),
+      fetchPlayerMatchHistoryPaged(id, { ...params, page: historyPage, size: 8 }).catch(() => null),
       fetchPlayerRankingHistory(id, {
         category: rankingCategory,
         format: formatFilter || 'OVERALL',
       }).catch(() => null),
     ])
-      .then(([playerData, statsData, historyData, rankData]) => {
+      .then(([playerData, statsData, historyPaged, rankData]) => {
         if (!active) return;
         setPlayer(playerData);
         setCareerStats(statsData);
-        setMatchHistory(Array.isArray(historyData) ? historyData : []);
+        setMatchHistory(Array.isArray(historyPaged?.items) ? historyPaged.items : []);
+        setHistoryMeta({
+          page: historyPaged?.page ?? 0,
+          totalPages: historyPaged?.totalPages ?? 0,
+          totalElements: historyPaged?.totalElements ?? 0,
+        });
         setRankingHistory(rankData);
         if (isAuthenticated && playerData?.id) {
           recordUserActivityApi({
@@ -137,7 +165,7 @@ export default function PlayerDetails() {
     return () => {
       active = false;
     };
-  }, [id, formatFilter, seasonFilter, rankingCategory]);
+  }, [id, formatFilter, seasonFilter, tournamentFilter, startDateFilter, endDateFilter, historyPage, rankingCategory]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -335,7 +363,10 @@ export default function PlayerDetails() {
 
             {/* Career Filters */}
             <div className="teams-toolbar" style={{ marginBottom: 0 }}>
-              <div className="teams-filter-grid" style={{ gridTemplateColumns: '1fr 1fr auto' }}>
+              <div
+                className="teams-filter-grid"
+                style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}
+              >
                 <select
                   value={formatFilter}
                   onChange={(e) => setFormatFilter(e.target.value)}
@@ -349,12 +380,42 @@ export default function PlayerDetails() {
                   <option value="T10">T10</option>
                 </select>
 
+                <select
+                  value={tournamentFilter}
+                  onChange={(e) => setTournamentFilter(e.target.value)}
+                  aria-label="Filter career stats by tournament"
+                  className="teams-filter-select"
+                >
+                  <option value="">All Tournaments</option>
+                  {tournaments.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+
                 <input
                   type="text"
                   value={seasonFilter}
                   onChange={(e) => setSeasonFilter(e.target.value)}
-                  placeholder="Filter by season (e.g. 2026)..."
+                  placeholder="Season (e.g. 2026)"
                   aria-label="Filter by season"
+                  className="teams-filter-select"
+                />
+
+                <input
+                  type="date"
+                  value={startDateFilter}
+                  onChange={(e) => setStartDateFilter(e.target.value)}
+                  aria-label="Filter from start date"
+                  className="teams-filter-select"
+                />
+
+                <input
+                  type="date"
+                  value={endDateFilter}
+                  onChange={(e) => setEndDateFilter(e.target.value)}
+                  aria-label="Filter to end date"
                   className="teams-filter-select"
                 />
               </div>
@@ -384,9 +445,122 @@ export default function PlayerDetails() {
                 <StatCard label="Wickets" value={bowl?.wickets ?? 0} note={`Best: ${bowl?.bestBowlingFigures ?? '0/0'}`} icon={Trophy} />
                 <StatCard label="Economy Rate" value={bowl?.economyRate ?? 0} note={`Maidens: ${bowl?.maidens ?? 0}`} icon={Activity} />
                 <StatCard label="Bowling Average" value={bowl?.bowlingAverage ?? 0} note={`Strike Rate: ${bowl?.bowlingStrikeRate ?? 0}`} icon={Award} />
-                <StatCard label="Hauls (5W / 10W)" value={`${bowl?.fiveWicketHauls ?? 0} / ${bowl?.tenWicketMatchHauls ?? 0}`} note={`Runs Conceded: ${bowl?.runsConceded ?? 0}`} icon={Activity} />
+                <StatCard
+                  label="Extras & Hauls"
+                  value={`${bowl?.wides ?? 0}W / ${bowl?.noBalls ?? 0}NB`}
+                  note={`5W: ${bowl?.fiveWicketHauls ?? 0} • Conceded: ${bowl?.runsConceded ?? 0}`}
+                  icon={Activity}
+                />
               </div>
             </section>
+
+            {/* Fielding Statistics */}
+            <section className="dash-panel" aria-label="Career Fielding Statistics">
+              <div className="dash-panel__header">
+                <h2 className="dash-panel__title">Fielding Contributions</h2>
+                <span className="dash-badge dash-badge--neutral">
+                  {careerStats?.fielding?.available ? 'Tracked' : 'Unavailable'}
+                </span>
+              </div>
+              {careerStats?.fielding?.available ? (
+                <div className="stats-grid">
+                  <StatCard label="Catches" value={careerStats.fielding.catches ?? 0} icon={Award} />
+                  <StatCard label="Run-Outs" value={careerStats.fielding.runOuts ?? 0} icon={Activity} />
+                  <StatCard label="Stumpings" value={careerStats.fielding.stumpings ?? 0} icon={Trophy} />
+                </div>
+              ) : (
+                <p className="team-card__summary">
+                  {careerStats?.fielding?.note ||
+                    'Individual fielder attribution (catches, run-outs, stumpings) is not recorded on delivery records in the current schema.'}
+                </p>
+              )}
+            </section>
+
+            {/* Format-Wise & Tournament Breakdown */}
+            <div className="charts-grid charts-grid--equal">
+              <section className="dash-panel" aria-label="Format-wise Career Breakdown">
+                <div className="dash-panel__header">
+                  <h2 className="dash-panel__title">Format-Wise Career Breakdown</h2>
+                </div>
+                {!careerStats?.formatBreakdown?.length ? (
+                  <p className="team-card__summary">No completed match records for format breakdown.</p>
+                ) : (
+                  <div className="points-table-wrap">
+                    <table className="points-table">
+                      <thead>
+                        <tr>
+                          <th>Format</th>
+                          <th className="num">Mat</th>
+                          <th className="num">Runs</th>
+                          <th className="num">Avg</th>
+                          <th className="num">SR</th>
+                          <th className="num">Wkts</th>
+                          <th className="num">Econ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {careerStats.formatBreakdown.map((f) => (
+                          <tr key={f.format}>
+                            <td><strong>{f.format}</strong></td>
+                            <td className="num">{f.matches}</td>
+                            <td className="num points-total">{f.runs}</td>
+                            <td className="num">{f.battingAverage}</td>
+                            <td className="num">{f.strikeRate}</td>
+                            <td className="num">{f.wickets}</td>
+                            <td className="num">{f.economyRate}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section className="dash-panel" aria-label="Tournament Performances">
+                <div className="dash-panel__header">
+                  <h2 className="dash-panel__title">Tournament Performances</h2>
+                </div>
+                {!careerStats?.tournamentBreakdown?.length ? (
+                  <p className="team-card__summary">No completed tournament matches recorded yet.</p>
+                ) : (
+                  <div className="points-table-wrap">
+                    <table className="points-table">
+                      <thead>
+                        <tr>
+                          <th>Tournament</th>
+                          <th className="num">Mat</th>
+                          <th className="num">Runs</th>
+                          <th className="num">Avg</th>
+                          <th className="num">Wkts</th>
+                          <th className="num">Econ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {careerStats.tournamentBreakdown.map((t) => (
+                          <tr key={t.tournamentId}>
+                            <td>
+                              <strong>{t.tournamentName}</strong>
+                              {t.season ? ` (${t.season})` : ''}
+                            </td>
+                            <td className="num">{t.matches}</td>
+                            <td className="num points-total">{t.runs}</td>
+                            <td className="num">{t.battingAverage}</td>
+                            <td className="num">{t.wickets}</td>
+                            <td className="num">{t.economyRate}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* Performance Charts */}
+            <PlayerAnalyticsCharts
+              history={matchHistory}
+              formatBreakdown={careerStats?.formatBreakdown || []}
+            />
 
             {/* Ranking History */}
             <section className="dash-panel" aria-label="Player Ranking History">
@@ -475,10 +649,33 @@ export default function PlayerDetails() {
             {/* Match History */}
             <section className="dash-panel" aria-label="Player Match History">
               <div className="dash-panel__header">
-                <h2 className="dash-panel__title">Match History ({matchHistory.length})</h2>
+                <h2 className="dash-panel__title">Match History ({historyMeta.totalElements})</h2>
+                {historyMeta.totalPages > 1 && (
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      disabled={historyPage <= 0}
+                      onClick={() => setHistoryPage((p) => Math.max(0, p - 1))}
+                    >
+                      Previous
+                    </button>
+                    <span className="team-card__summary">
+                      Page {historyMeta.page + 1} of {historyMeta.totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-secondary"
+                      disabled={historyPage + 1 >= historyMeta.totalPages}
+                      onClick={() => setHistoryPage((p) => p + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
               {matchHistory.length === 0 ? (
-                <p className="team-card__summary">No recorded match innings for the selected filters.</p>
+                <p className="team-card__summary">No recorded completed match innings for the selected filters.</p>
               ) : (
                 <div className="request-list">
                   {matchHistory.map((m, idx) => (
@@ -488,7 +685,10 @@ export default function PlayerDetails() {
                           {m.matchTitle}
                         </Link>
                         <span className="request-row__meta">
-                          {m.format} &bull; {m.matchDate} &bull; {m.venue}
+                          {m.format} &bull; {m.matchDate}
+                          {m.opponentName ? ` • vs ${m.opponentName}` : ''}
+                          {m.tournamentName ? ` • ${m.tournamentName}` : ''}
+                          {m.dismissalText ? ` • ${m.dismissalText}` : ''}
                         </span>
                       </div>
                       <div className="request-row__actions">

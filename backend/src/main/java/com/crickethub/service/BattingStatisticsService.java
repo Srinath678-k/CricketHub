@@ -6,6 +6,7 @@ import com.crickethub.repository.PlayerInningsStatsRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -26,9 +27,38 @@ public class BattingStatisticsService {
         String season,
         Long tournamentId
     ) {
-        List<PlayerInningsStats> rows = statsRepository.findFilteredByPlayer(
-            playerId, normalize(format), normalize(season), tournamentId
-        );
+        return computeBattingStats(playerId, format, season, tournamentId, null, null);
+    }
+
+    public BattingStatsDto computeBattingStats(
+        Long playerId,
+        String format,
+        String season,
+        Long tournamentId,
+        LocalDate startDate,
+        LocalDate endDate
+    ) {
+        return computeBattingStats(playerId, format, season, tournamentId, startDate, endDate, false);
+    }
+
+    public BattingStatsDto computeBattingStats(
+        Long playerId,
+        String format,
+        String season,
+        Long tournamentId,
+        LocalDate startDate,
+        LocalDate endDate,
+        boolean completedOnly
+    ) {
+        List<PlayerInningsStats> rows = completedOnly
+            ? statsRepository.findCompletedByPlayer(
+                playerId, normalize(format), normalize(season), tournamentId, startDate, endDate)
+            : statsRepository.findActiveOrCompletedByPlayer(
+                playerId, normalize(format), normalize(season), tournamentId, startDate, endDate);
+        return computeFromRows(rows);
+    }
+
+    public BattingStatsDto computeFromRows(List<PlayerInningsStats> rows) {
 
         Set<Long> matchIds = new HashSet<>();
         long inningsPlayed = 0;

@@ -2,6 +2,7 @@ package com.crickethub.controller;
 
 import com.crickethub.dto.ApiResponse;
 import com.crickethub.dto.AuthResponse;
+import com.crickethub.dto.EmailAuthDtos;
 import com.crickethub.dto.LoginRequest;
 import com.crickethub.dto.OtpDtos;
 import com.crickethub.dto.RegisterRequest;
@@ -36,6 +37,7 @@ public class AuthController {
     private final String cookieName;
     private final boolean cookieSecure;
     private final long expirationMs;
+    private final java.util.Set<String> trustedProxies;
 
     public AuthController(
         AuthService authService,
@@ -43,7 +45,8 @@ public class AuthController {
         JwtAuthenticationFilter jwtAuthenticationFilter,
         @Value("${app.jwt.cookie-name:crickethub_token}") String cookieName,
         @Value("${app.jwt.cookie-secure:false}") boolean cookieSecure,
-        @Value("${app.jwt.expiration-ms:86400000}") long expirationMs
+        @Value("${app.jwt.expiration-ms:86400000}") long expirationMs,
+        @Value("${app.security.trusted-proxies:}") String trustedProxiesRaw
     ) {
         this.authService = authService;
         this.otpAuthService = otpAuthService;
@@ -51,6 +54,10 @@ public class AuthController {
         this.cookieName = cookieName;
         this.cookieSecure = cookieSecure;
         this.expirationMs = expirationMs;
+        this.trustedProxies = java.util.Arrays.stream(trustedProxiesRaw.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     @PostMapping("/register")
@@ -70,6 +77,38 @@ public class AuthController {
         AuthResponse authResponse = authService.login(request);
         attachAuthCookie(response, authResponse.accessToken());
         return ResponseEntity.ok(ApiResponse.ok("Login successful", authResponse));
+    }
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<ApiResponse<Void>> verifyEmail(
+        @Valid @RequestBody EmailAuthDtos.VerifyEmailRequest request
+    ) {
+        authService.verifyEmail(request.token());
+        return ResponseEntity.ok(ApiResponse.ok("Email verified successfully. You can now log in.", null));
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<ApiResponse<EmailAuthDtos.EmailStatusResponse>> resendVerification(
+        @Valid @RequestBody EmailAuthDtos.EmailActionRequest request
+    ) {
+        EmailAuthDtos.EmailStatusResponse result = authService.resendVerification(request.email());
+        return ResponseEntity.ok(ApiResponse.ok(result.message(), result));
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<EmailAuthDtos.EmailStatusResponse>> forgotPassword(
+        @Valid @RequestBody EmailAuthDtos.EmailActionRequest request
+    ) {
+        EmailAuthDtos.EmailStatusResponse result = authService.forgotPassword(request.email());
+        return ResponseEntity.ok(ApiResponse.ok(result.message(), result));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(
+        @Valid @RequestBody EmailAuthDtos.ResetPasswordRequest request
+    ) {
+        authService.resetPassword(request);
+        return ResponseEntity.ok(ApiResponse.ok("Password reset successfully. You can now log in.", null));
     }
 
     @PostMapping("/otp/request-registration")
@@ -171,10 +210,13 @@ public class AuthController {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+        String remoteAddr = request.getRemoteAddr();
+        if (!trustedProxies.isEmpty() && remoteAddr != null && trustedProxies.contains(remoteAddr)) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                return forwarded.split(",")[0].trim();
+            }
         }
-        return request.getRemoteAddr();
+        return remoteAddr;
     }
 }

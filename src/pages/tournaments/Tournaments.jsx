@@ -12,7 +12,7 @@ import '../../styles/home.css';
 import '../../styles/tournaments.css';
 
 export default function Tournaments() {
-  const { isOrganizer, isAdmin } = useAuth();
+  const { isAuthenticated, isOrganizer, isAdmin } = useAuth();
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

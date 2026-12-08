@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, LogIn, Send } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, LogIn, Mail, Send, Smartphone } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
 import BackendHealthBanner from '../components/BackendHealthBanner';
+import FormInput from '../components/FormInput';
+import PasswordInput from '../components/PasswordInput';
 import {
   OtpCodeField,
   PhoneNumberField,
@@ -10,12 +12,17 @@ import {
   validateMobileInput,
 } from '../components/MobileOtpInputs';
 import { useAuth } from '../context/AuthContext';
+import { validateEmail } from '../utils/validation';
 
 export default function Login() {
-  const { requestLoginOtp, verifyLoginOtp } = useAuth();
+  const { login, requestLoginOtp, verifyLoginOtp } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const requestedRedirect = location.state?.from?.pathname;
+
+  const [authMode, setAuthMode] = useState('email'); // 'email' | 'otp'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   const [step, setStep] = useState('phone'); // 'phone' | 'otp'
   const [countryCode, setCountryCode] = useState('+91');
@@ -27,8 +34,42 @@ export default function Login() {
 
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState('');
-  const [infoMessage, setInfoMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState(location.state?.infoMessage || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const switchMode = (mode) => {
+    setAuthMode(mode);
+    setErrors({});
+    setApiError('');
+    setInfoMessage('');
+  };
+
+  const handleEmailLogin = async (event) => {
+    event.preventDefault();
+    const nextErrors = {
+      email: validateEmail(email),
+      password: password ? '' : 'Password is required.',
+    };
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      setApiError('');
+      return;
+    }
+
+    setApiError('');
+    setIsSubmitting(true);
+    const result = await login({ email: email.trim(), password });
+    setIsSubmitting(false);
+
+    if (!result.ok) {
+      setApiError(result.message);
+      return;
+    }
+
+    const defaultTarget =
+      result.user?.accountRole === 'ADMIN' ? '/admin' : '/dashboard';
+    navigate(requestedRedirect || defaultTarget, { replace: true });
+  };
 
   const handleSendOtp = async (event) => {
     if (event) event.preventDefault();
@@ -101,9 +142,11 @@ export default function Login() {
       visualSubtitle="Sign in quickly with your mobile number and a 6-digit OTP to check fixtures, squads, and live scores."
       title="Login to CricketHub"
       subtitle={
-        step === 'phone'
-          ? 'Enter your mobile number to receive a 6-digit verification OTP.'
-          : `Verify the 6-digit OTP sent to ${maskedPhone}.`
+        authMode === 'email'
+          ? 'Sign in with your email address and password.'
+          : step === 'phone'
+            ? 'Enter your mobile number to receive a 6-digit verification OTP.'
+            : `Verify the 6-digit OTP sent to ${maskedPhone}.`
       }
     >
       <BackendHealthBanner />
@@ -122,7 +165,84 @@ export default function Login() {
         </div>
       )}
 
-      {step === 'phone' ? (
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }} role="tablist" aria-label="Login method">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={authMode === 'email'}
+          className={`btn btn-sm ${authMode === 'email' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ flex: 1 }}
+          onClick={() => switchMode('email')}
+        >
+          <Mail size={15} /> Email &amp; Password
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={authMode === 'otp'}
+          className={`btn btn-sm ${authMode === 'otp' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ flex: 1 }}
+          onClick={() => switchMode('otp')}
+        >
+          <Smartphone size={15} /> Mobile OTP
+        </button>
+      </div>
+
+      {authMode === 'email' ? (
+        <form className="auth-form" onSubmit={handleEmailLogin} noValidate>
+          <FormInput
+            id="login-email"
+            name="email"
+            type="email"
+            label="Email Address"
+            placeholder="you@crickethub.com"
+            autoComplete="email"
+            icon={Mail}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+              setApiError('');
+            }}
+            error={errors.email}
+            required
+          />
+
+          <PasswordInput
+            id="login-password"
+            name="password"
+            label="Password"
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (errors.password) setErrors((prev) => ({ ...prev, password: '' }));
+              setApiError('');
+            }}
+            error={errors.password}
+            required
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.85rem' }}>
+            <Link to="/forgot-password" className="auth-link">
+              Forgot password?
+            </Link>
+            <Link to="/verify-email" className="auth-link">
+              Verify email
+            </Link>
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-lg auth-submit"
+            disabled={isSubmitting}
+          >
+            <LogIn size={18} />
+            {isSubmitting ? 'Signing in...' : 'Sign In'}
+          </button>
+        </form>
+      ) : step === 'phone' ? (
         <form className="auth-form" onSubmit={handleSendOtp} noValidate>
           <PhoneNumberField
             id="login-mobile"

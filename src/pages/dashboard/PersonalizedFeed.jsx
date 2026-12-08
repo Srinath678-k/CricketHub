@@ -5,12 +5,15 @@ import {
   AlertCircle,
   Calendar,
   Heart,
+  ImagePlus,
   MessageSquare,
+  Pencil,
   Radio,
   Send,
   Trash2,
   Trophy,
   Users,
+  X,
 } from 'lucide-react';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
@@ -21,9 +24,12 @@ import { fetchTeams } from '../../services/api/teamsApi';
 import {
   addCommentPostApi,
   createCommunityPostApi,
+  deleteCommunityCommentApi,
   deleteCommunityPostApi,
   fetchCommunityPostsApi,
   toggleLikePostApi,
+  updateCommunityPostApi,
+  uploadCommunityImageApi,
 } from '../../services/api/communityApi';
 import { getInitials } from '../../utils/cricketConstants';
 import '../../styles/dashboard.css';
@@ -61,9 +67,13 @@ export default function PersonalizedFeed() {
   const [newCategory, setNewCategory] = useState('GENERAL');
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
+  const [newImageUrl, setNewImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [relatedMatchId, setRelatedMatchId] = useState('');
   const [relatedTeamId, setRelatedTeamId] = useState('');
   const [submittingPost, setSubmittingPost] = useState(false);
+  const [editingPostId, setEditingPostId] = useState(null);
+  const [editDraft, setEditDraft] = useState({ category: 'GENERAL', title: '', content: '', imageUrl: '' });
   const [commentDrafts, setCommentDrafts] = useState({});
   const [openComments, setOpenComments] = useState({});
 
@@ -129,18 +139,38 @@ export default function PersonalizedFeed() {
         category: newCategory,
         title: newTitle.trim() || undefined,
         content: newContent.trim(),
+        imageUrl: newImageUrl || undefined,
         relatedMatchId: relatedMatchId ? Number(relatedMatchId) : undefined,
         relatedTeamId: relatedTeamId ? Number(relatedTeamId) : undefined,
       });
       setPosts((prev) => [created, ...prev]);
       setNewTitle('');
       setNewContent('');
+      setNewImageUrl('');
       setRelatedMatchId('');
       setRelatedTeamId('');
     } catch (err) {
       setError(err.normalizedMessage || 'Unable to publish post.');
     } finally {
       setSubmittingPost(false);
+    }
+  };
+
+  const handleUploadImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    setError('');
+    try {
+      const res = await uploadCommunityImageApi(file);
+      if (res?.url) {
+        setNewImageUrl(res.url);
+      }
+    } catch (err) {
+      setError(err.normalizedMessage || 'Unable to upload image.');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
     }
   };
 
@@ -164,6 +194,51 @@ export default function PersonalizedFeed() {
       setOpenComments((prev) => ({ ...prev, [postId]: true }));
     } catch (err) {
       setError(err.normalizedMessage || 'Unable to add comment.');
+    }
+  };
+
+  const handleDeleteComment = async (postId, commentId) => {
+    try {
+      await deleteCommunityCommentApi(postId, commentId);
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                comments: (p.comments || []).filter((c) => c.id !== commentId),
+                commentsCount: Math.max(0, (p.commentsCount || 1) - 1),
+              }
+            : p
+        )
+      );
+    } catch (err) {
+      setError(err.normalizedMessage || 'Unable to delete comment.');
+    }
+  };
+
+  const startEditPost = (post) => {
+    setEditingPostId(post.id);
+    setEditDraft({
+      category: post.category || 'GENERAL',
+      title: post.title || '',
+      content: post.content || '',
+      imageUrl: post.imageUrl || '',
+    });
+  };
+
+  const handleSaveEdit = async (postId) => {
+    if (!editDraft.content.trim()) return;
+    try {
+      const updated = await updateCommunityPostApi(postId, {
+        category: editDraft.category,
+        title: editDraft.title.trim() || null,
+        content: editDraft.content.trim(),
+        imageUrl: editDraft.imageUrl || null,
+      });
+      setPosts((prev) => prev.map((p) => (p.id === postId ? updated : p)));
+      setEditingPostId(null);
+    } catch (err) {
+      setError(err.normalizedMessage || 'Unable to update post.');
     }
   };
 
@@ -297,8 +372,38 @@ export default function PersonalizedFeed() {
               style={{ resize: 'vertical' }}
             />
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" className="btn btn-primary" disabled={submittingPost || !newContent.trim()}>
+            {newImageUrl && (
+              <div style={{ position: 'relative', display: 'inline-block', maxWidth: '280px' }}>
+                <img
+                  src={resolveUploadUrl(newImageUrl)}
+                  alt="Post attachment preview"
+                  style={{ width: '100%', borderRadius: '8px', maxHeight: '180px', objectFit: 'cover' }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={() => setNewImageUrl('')}
+                  style={{ position: 'absolute', top: '6px', right: '6px' }}
+                  aria-label="Remove attached image"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <label className="btn btn-sm btn-secondary" style={{ cursor: 'pointer' }}>
+                <ImagePlus size={15} /> {uploadingImage ? 'Uploading...' : 'Attach Image'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadImage}
+                  disabled={uploadingImage}
+                  style={{ display: 'none' }}
+                />
+              </label>
+
+              <button type="submit" className="btn btn-primary" disabled={submittingPost || uploadingImage || !newContent.trim()}>
                 <Send size={15} /> {submittingPost ? 'Publishing...' : 'Publish Post'}
               </button>
             </div>
@@ -334,7 +439,9 @@ export default function PersonalizedFeed() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {posts.map((post) => {
               const canDelete =
-                user && (user.id === post.authorId || String(user.role || '').toUpperCase() === 'ADMIN');
+                user &&
+                (user.id === post.authorId ||
+                  String(user.accountRole || user.role || '').toUpperCase() === 'ADMIN');
               const showComments = !!openComments[post.id];
               return (
                 <article
@@ -367,6 +474,16 @@ export default function PersonalizedFeed() {
                       <span className="dash-badge dash-badge--neutral">
                         {POST_CATEGORIES.find((c) => c.value === post.category)?.label || post.category}
                       </span>
+                      {user && user.id === post.authorId && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-secondary"
+                          onClick={() => startEditPost(post)}
+                          aria-label="Edit post"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      )}
                       {canDelete && (
                         <button
                           type="button"
@@ -380,8 +497,51 @@ export default function PersonalizedFeed() {
                     </div>
                   </div>
 
-                  {post.title && <h3 style={{ margin: 0, fontSize: '1rem' }}>{post.title}</h3>}
-                  <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{post.content}</p>
+                  {editingPostId === post.id ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      <input
+                        type="text"
+                        value={editDraft.title}
+                        onChange={(e) => setEditDraft((prev) => ({ ...prev, title: e.target.value }))}
+                        placeholder="Headline (optional)"
+                        className="teams-filter-select"
+                      />
+                      <textarea
+                        rows={3}
+                        value={editDraft.content}
+                        onChange={(e) => setEditDraft((prev) => ({ ...prev, content: e.target.value }))}
+                        className="auth-input"
+                      />
+                      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-secondary"
+                          onClick={() => setEditingPostId(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => handleSaveEdit(post.id)}
+                        >
+                          Save Changes
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {post.title && <h3 style={{ margin: 0, fontSize: '1rem' }}>{post.title}</h3>}
+                      <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{post.content}</p>
+                      {post.imageUrl && (
+                        <img
+                          src={resolveUploadUrl(post.imageUrl)}
+                          alt={post.title || 'Community post image'}
+                          style={{ width: '100%', maxHeight: '360px', objectFit: 'cover', borderRadius: '10px' }}
+                        />
+                      )}
+                    </>
+                  )}
 
                   <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
                     {post.relatedMatchId && (
@@ -416,15 +576,31 @@ export default function PersonalizedFeed() {
 
                   {showComments && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', paddingLeft: '0.75rem', borderLeft: '2px solid var(--border-subtle)' }}>
-                      {(post.comments || []).map((c) => (
-                        <div key={c.id} style={{ fontSize: '0.88rem' }}>
-                          <strong>{c.authorName}</strong>{' '}
-                          <span className="team-card__summary" style={{ fontSize: '0.76rem' }}>
-                            {formatPostTime(c.createdAt)}
-                          </span>
-                          <p style={{ margin: '0.2rem 0 0' }}>{c.content}</p>
-                        </div>
-                      ))}
+                      {(post.comments || []).map((c) => {
+                        const canDeleteComment =
+                          user && (user.id === c.authorId || String(user.accountRole || user.role || '').toUpperCase() === 'ADMIN');
+                        return (
+                          <div key={c.id} style={{ fontSize: '0.88rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                            <div>
+                              <strong>{c.authorName}</strong>{' '}
+                              <span className="team-card__summary" style={{ fontSize: '0.76rem' }}>
+                                {formatPostTime(c.createdAt)}
+                              </span>
+                              <p style={{ margin: '0.2rem 0 0' }}>{c.content}</p>
+                            </div>
+                            {canDeleteComment && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost"
+                                onClick={() => handleDeleteComment(post.id, c.id)}
+                                aria-label="Delete comment"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
 
                       {isAuthenticated && (
                         <form onSubmit={(e) => handleAddComment(e, post.id)} style={{ display: 'flex', gap: '0.5rem' }}>

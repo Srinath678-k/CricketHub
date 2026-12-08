@@ -1,0 +1,10 @@
+target/
+data/
+uploads/
+.env
+.env.*
+!.env.example
+*.log
+*.mv.db
+*.trace.db
+*.lock.db

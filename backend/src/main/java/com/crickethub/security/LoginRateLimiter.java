@@ -15,10 +15,14 @@ public class LoginRateLimiter {
 
     private static final int MAX_ATTEMPTS = 5;
     private static final long WINDOW_SECONDS = 60;
+    private static final int MAX_TRACKED_KEYS = 5000;
 
     private final Map<String, Deque<Instant>> attemptsByKey = new ConcurrentHashMap<>();
 
     public void checkAllowed(String key) {
+        if (attemptsByKey.size() >= MAX_TRACKED_KEYS) {
+            evictExpired();
+        }
         Deque<Instant> queue = attemptsByKey.computeIfAbsent(key, k -> new ArrayDeque<>());
         Instant cutoff = Instant.now().minusSeconds(WINDOW_SECONDS);
         synchronized (queue) {
@@ -35,6 +39,9 @@ public class LoginRateLimiter {
     }
 
     public void recordFailure(String key) {
+        if (attemptsByKey.size() >= MAX_TRACKED_KEYS) {
+            evictExpired();
+        }
         Deque<Instant> queue = attemptsByKey.computeIfAbsent(key, k -> new ArrayDeque<>());
         synchronized (queue) {
             queue.addLast(Instant.now());
@@ -43,5 +50,20 @@ public class LoginRateLimiter {
 
     public void clear(String key) {
         attemptsByKey.remove(key);
+    }
+
+    private void evictExpired() {
+        Instant cutoff = Instant.now().minusSeconds(WINDOW_SECONDS);
+        for (Map.Entry<String, Deque<Instant>> entry : attemptsByKey.entrySet()) {
+            Deque<Instant> q = entry.getValue();
+            synchronized (q) {
+                while (!q.isEmpty() && q.peekFirst().isBefore(cutoff)) {
+                    q.pollFirst();
+                }
+                if (q.isEmpty()) {
+                    attemptsByKey.remove(entry.getKey(), q);
+                }
+            }
+        }
     }
 }

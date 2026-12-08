@@ -3,6 +3,7 @@ package com.crickethub.service;
 import com.crickethub.dto.KnockoutBracketDto;
 import com.crickethub.dto.PointsTableDto;
 import com.crickethub.dto.TournamentFixtureDto;
+import com.crickethub.dto.TournamentManagementDtos.AdvanceKnockoutRequest;
 import com.crickethub.dto.TournamentOverviewDto;
 import com.crickethub.entity.Innings;
 import com.crickethub.entity.Match;
@@ -12,6 +13,7 @@ import com.crickethub.entity.TournamentStandingSnapshot;
 import com.crickethub.exception.ResourceNotFoundException;
 import com.crickethub.repository.InningsRepository;
 import com.crickethub.repository.MatchRepository;
+import com.crickethub.repository.TeamRepository;
 import com.crickethub.repository.TournamentRepository;
 import com.crickethub.repository.TournamentStandingSnapshotRepository;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -35,6 +38,7 @@ public class TournamentStandingsService {
 
     private final TournamentRepository tournamentRepository;
     private final MatchRepository matchRepository;
+    private final TeamRepository teamRepository;
     private final InningsRepository inningsRepository;
     private final TournamentStandingSnapshotRepository snapshotRepository;
     private final TournamentFixtureService fixtureService;
@@ -43,6 +47,7 @@ public class TournamentStandingsService {
     public TournamentStandingsService(
         TournamentRepository tournamentRepository,
         MatchRepository matchRepository,
+        TeamRepository teamRepository,
         InningsRepository inningsRepository,
         TournamentStandingSnapshotRepository snapshotRepository,
         TournamentFixtureService fixtureService,
@@ -50,6 +55,7 @@ public class TournamentStandingsService {
     ) {
         this.tournamentRepository = tournamentRepository;
         this.matchRepository = matchRepository;
+        this.teamRepository = teamRepository;
         this.inningsRepository = inningsRepository;
         this.snapshotRepository = snapshotRepository;
         this.fixtureService = fixtureService;
@@ -300,6 +306,116 @@ public class TournamentStandingsService {
             rounds,
             champion
         );
+    }
+
+    @Transactional
+    public List<TournamentFixtureDto> advanceKnockoutRound(Long tournamentId, AdvanceKnockoutRequest req) {
+        Tournament tournament = tournamentRepository.findById(tournamentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
+
+        List<Match> allMatches = matchRepository.findByTournamentIdOrderByMatchDateAscMatchTimeAsc(tournamentId);
+        String fromStage = (req != null && req.fromStage() != null && !req.fromStage().isBlank())
+            ? req.fromStage().trim().toUpperCase(Locale.ENGLISH)
+            : detectCurrentStage(allMatches);
+
+        LocalDate matchDate = (req != null && req.matchDate() != null) ? req.matchDate() : tournament.getEndDate();
+        String matchTime = (req != null && req.matchTime() != null && !req.matchTime().isBlank())
+            ? req.matchTime().trim()
+            : "19:30";
+        String venue = (req != null && req.venue() != null && !req.venue().isBlank())
+            ? req.venue().trim()
+            : tournament.getLocation();
+        int overs = (req != null && req.overs() != null)
+            ? req.overs()
+            : ("ODI".equalsIgnoreCase(tournament.getFormat()) ? 50 : 20);
+
+        List<Team> advancing = new ArrayList<>();
+        String targetStage;
+
+        if ("LEAGUE".equals(fromStage)) {
+            List<Match> leagueMatches = allMatches.stream()
+                .filter(m -> m.getStage() == null || !KNOCKOUT_STAGES.contains(m.getStage().toUpperCase(Locale.ENGLISH)))
+                .toList();
+            if (leagueMatches.isEmpty()) {
+                throw new IllegalArgumentException("No league matches exist to qualify teams from");
+            }
+            boolean hasUnfinished = leagueMatches.stream()
+                .anyMatch(m -> "UPCOMING".equalsIgnoreCase(m.getStatus()) || "LIVE".equalsIgnoreCase(m.getStatus()));
+            if (hasUnfinished) {
+                throw new IllegalArgumentException("Cannot qualify teams until all league matches are completed or concluded");
+            }
+            PointsTableDto table = getPointsTable(tournamentId);
+            int qualifiers = tournament.getQualifiersCount() != null ? tournament.getQualifiersCount() : 4;
+            if (table.standings().size() < qualifiers || qualifiers < 2) {
+                throw new IllegalArgumentException("Insufficient teams in standings to qualify top " + qualifiers);
+            }
+            targetStage = qualifiers >= 8 ? "QUARTER_FINAL" : (qualifiers >= 4 ? "SEMI_FINAL" : "FINAL");
+            Map<Long, Team> teamMap = new HashMap<>();
+            tournament.getTeams().forEach(t -> teamMap.put(t.getId(), t));
+            for (int i = 0; i < qualifiers; i++) {
+                Long tid = table.standings().get(i).teamId();
+                Team t = teamMap.getOrDefault(tid, teamRepository.findById(tid).orElseThrow());
+                advancing.add(t);
+            }
+        } else if ("QUARTER_FINAL".equals(fromStage) || "SEMI_FINAL".equals(fromStage)) {
+            targetStage = "QUARTER_FINAL".equals(fromStage) ? "SEMI_FINAL" : "FINAL";
+            List<Match> stageMatches = allMatches.stream()
+                .filter(m -> fromStage.equalsIgnoreCase(m.getStage()))
+                .toList();
+            if (stageMatches.isEmpty()) {
+                throw new IllegalArgumentException("No " + fromStage + " matches found to advance from");
+            }
+            for (Match m : stageMatches) {
+                if (!"COMPLETED".equalsIgnoreCase(m.getStatus()) || m.getWinningTeamName() == null || m.getWinningTeamName().isBlank()) {
+                    throw new IllegalArgumentException("Cannot advance: all " + fromStage + " matches must be completed with confirmed winners");
+                }
+                Team winner = m.getWinningTeamName().equalsIgnoreCase(m.getTeam1().getName()) ? m.getTeam1() : m.getTeam2();
+                advancing.add(winner);
+            }
+        } else {
+            throw new IllegalArgumentException("Cannot advance from stage: " + fromStage);
+        }
+
+        boolean targetExists = allMatches.stream().anyMatch(m -> targetStage.equalsIgnoreCase(m.getStage()));
+        if (targetExists) {
+            throw new IllegalArgumentException(targetStage + " fixtures already exist for this tournament");
+        }
+        if (advancing.size() < 2) {
+            throw new IllegalArgumentException("At least 2 qualified teams are required for " + targetStage);
+        }
+
+        List<Match> created = new ArrayList<>();
+        int num = allMatches.size() + 1;
+        // Pair 1 vs N, 2 vs N-1 for LEAGUE seeding, or adjacent winners for bracket rounds
+        int pairs = advancing.size() / 2;
+        for (int i = 0; i < pairs; i++) {
+            Team t1 = advancing.get("LEAGUE".equals(fromStage) ? i : i * 2);
+            Team t2 = advancing.get("LEAGUE".equals(fromStage) ? (advancing.size() - 1 - i) : i * 2 + 1);
+            Match m = new Match();
+            m.setTournament(tournament);
+            m.setTeam1(t1);
+            m.setTeam2(t2);
+            m.setMatchTitle(targetStage.replace('_', ' ') + ": " + t1.getShortCode() + " vs " + t2.getShortCode());
+            m.setFormat(tournament.getFormat());
+            m.setOvers(overs);
+            m.setMatchDate(matchDate);
+            m.setMatchTime(matchTime);
+            m.setVenue(venue);
+            m.setStatus("UPCOMING");
+            m.setStage(targetStage);
+            m.setFixtureNumber(num++);
+            created.add(m);
+        }
+
+        return matchRepository.saveAll(created).stream().map(fixtureService::toDto).toList();
+    }
+
+    private String detectCurrentStage(List<Match> allMatches) {
+        boolean hasSf = allMatches.stream().anyMatch(m -> "SEMI_FINAL".equalsIgnoreCase(m.getStage()));
+        if (hasSf) return "SEMI_FINAL";
+        boolean hasQf = allMatches.stream().anyMatch(m -> "QUARTER_FINAL".equalsIgnoreCase(m.getStage()));
+        if (hasQf) return "QUARTER_FINAL";
+        return "LEAGUE";
     }
 
     private void addRoundIfPresent(

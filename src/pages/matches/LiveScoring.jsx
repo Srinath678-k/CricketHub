@@ -13,6 +13,7 @@ import Commentary from '../../components/matches/Commentary';
 import Scorecard from '../../components/matches/Scorecard';
 import MatchAnalysisView from '../../components/matches/MatchAnalysisView';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
+import { mapScorecardDto } from '../../utils/scorecardMapper';
 import { useAuth } from '../../context/AuthContext';
 import { fetchMatchAnalysis } from '../../services/api/analyticsApi';
 import {
@@ -76,57 +77,6 @@ function mapLiveScoreToScoreboard(live) {
         text: c.commentary,
       })),
     },
-  };
-}
-
-function mapScorecardDto(sc) {
-  if (!sc) return null;
-  const [oversWhole, oversBalls] = String(sc.oversCompleted || '0.0')
-    .split('.')
-    .map((n) => parseInt(n, 10) || 0);
-  return {
-    battingTeamName: sc.battingTeamName,
-    bowlingTeamName: sc.bowlingTeamName,
-    runs: sc.totalRuns,
-    wickets: sc.totalWickets,
-    legalBalls: oversWhole * 6 + oversBalls,
-    isCompleted: sc.status === 'COMPLETED',
-    strikerIndex: -1,
-    extras: {
-      wides: sc.wides,
-      noBalls: sc.noBalls,
-      byes: sc.byes,
-      legByes: sc.legByes,
-    },
-    batsmen: (sc.batting || []).map((b) => ({
-      id: b.playerId,
-      name: b.playerName,
-      runs: b.runs,
-      balls: b.ballsFaced,
-      fours: b.fours,
-      sixes: b.sixes,
-      out: b.out,
-      dismissal: b.dismissalText,
-    })),
-    bowlers: (sc.bowling || []).map((bw) => {
-      const [w, b] = String(bw.overs || '0.0')
-        .split('.')
-        .map((n) => parseInt(n, 10) || 0);
-      return {
-        id: bw.playerId,
-        name: bw.playerName,
-        balls: w * 6 + b,
-        maidens: bw.maidens,
-        runs: bw.runsConceded,
-        wickets: bw.wicketsTaken,
-      };
-    }),
-    fallOfWickets: (sc.fallOfWickets || []).map((f) => ({
-      wicketNumber: f.wicketNumber,
-      score: f.score,
-      over: f.over,
-      batsmanName: f.dismissedPlayerName,
-    })),
   };
 }
 
@@ -259,6 +209,8 @@ export default function LiveScoring() {
       extraRuns: delivery.extraRuns || 0,
       wicket: delivery.type === 'wicket',
       wicketType: delivery.wicketType || null,
+      fielderId: delivery.fielderId || null,
+      assistFielderId: delivery.assistFielderId || null,
       expectedSequenceNumber: (liveScore.lastSequenceNumber || 0) + 1,
     };
 
@@ -450,7 +402,7 @@ export default function LiveScoring() {
               </button>
             )}
 
-            {canScore && liveScore.matchStatus !== 'COMPLETED' && (
+            {canScore && liveScore.matchStatus !== 'COMPLETED' && liveScore.matchStatus !== 'ABANDONED' && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -497,7 +449,11 @@ export default function LiveScoring() {
           </div>
         )}
 
-        {canScore && liveScore.matchStatus !== 'COMPLETED' && liveScore.inningsStatus !== 'IN_PROGRESS' && matchInfo && (
+        {canScore &&
+          liveScore.matchStatus !== 'COMPLETED' &&
+          liveScore.matchStatus !== 'ABANDONED' &&
+          liveScore.inningsStatus !== 'IN_PROGRESS' &&
+          matchInfo && (
           <section className="dash-panel" style={{ marginBottom: '1.25rem' }} aria-label="Start Innings">
             <div className="dash-panel__header">
               <h2 className="dash-panel__title">
@@ -611,6 +567,13 @@ export default function LiveScoring() {
               disabled={inningsFinished || isRecording}
               strikerName={liveScore.strikerName}
               nonStrikerName={liveScore.nonStrikerName}
+              fieldingPlayers={
+                Number(liveScore.bowlingTeamId) === Number(match?.team1Id)
+                  ? team1Players
+                  : Number(liveScore.bowlingTeamId) === Number(match?.team2Id)
+                    ? team2Players
+                    : [...team1Players, ...team2Players]
+              }
             />
           ) : (
             <section className="dash-panel">

@@ -23,6 +23,7 @@ import {
   fetchPlayers,
   saveMyPlayerProfileApi,
 } from '../../services/api/playersApi';
+import { resolveUploadUrl } from '../../services/api/userProfileApi';
 import '../../styles/home.css';
 import '../../styles/teams.css';
 
@@ -136,7 +137,7 @@ export default function Players() {
             title="Cricket Players"
             subtitle="Browse registered players, filter by role or nationality, and inspect player profiles."
             action={
-              isAuthenticated ? (
+              isAdmin ? (
                 <button
                   type="button"
                   className="btn btn-primary btn-lg"
@@ -244,7 +245,7 @@ export default function Players() {
 
           {/* Filters */}
           <div className="teams-toolbar" role="search">
-            <div className="teams-filter-grid" style={{ gridTemplateColumns: '1.8fr 1fr 1fr auto' }}>
+            <div className="teams-filter-grid teams-filter-grid--4">
               <div className="teams-search-wrap">
                 <Search size={17} className="teams-search-icon" aria-hidden="true" />
                 <input
@@ -328,7 +329,7 @@ export default function Players() {
                   <div className="team-card__header">
                     <div className="team-card__crest team-card__crest--emerald">
                       {p.profileImageUrl ? (
-                        <img src={p.profileImageUrl} alt={p.fullName} />
+                        <img src={resolveUploadUrl(p.profileImageUrl)} alt={p.fullName} />
                       ) : (
                         getInitials(p.fullName)
                       )}

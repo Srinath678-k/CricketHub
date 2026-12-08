@@ -4,6 +4,7 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
@@ -18,7 +19,14 @@ import java.util.List;
 import java.util.Set;
 
 @Entity
-@Table(name = "community_posts")
+@Table(
+    name = "community_posts",
+    indexes = {
+        @Index(name = "idx_post_created", columnList = "created_at"),
+        @Index(name = "idx_post_category_created", columnList = "category, created_at"),
+        @Index(name = "idx_post_author_created", columnList = "author_id, created_at")
+    }
+)
 public class CommunityPost extends BaseEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -33,6 +41,9 @@ public class CommunityPost extends BaseEntity {
 
     @Column(name = "content", nullable = false, length = 1500)
     private String content;
+
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
 
     @Column(name = "related_match_id")
     private Long relatedMatchId;
@@ -85,6 +96,14 @@ public class CommunityPost extends BaseEntity {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public String getImageUrl() {
+        return imageUrl;
+    }
+
+    public void setImageUrl(String imageUrl) {
+        this.imageUrl = imageUrl;
     }
 
     public Long getRelatedMatchId() {

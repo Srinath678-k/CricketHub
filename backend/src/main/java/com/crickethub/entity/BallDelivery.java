@@ -62,6 +62,14 @@ public class BallDelivery extends BaseEntity {
     @JoinColumn(name = "dismissed_player_id")
     private Player dismissedPlayer;
 
+    @ManyToOne
+    @JoinColumn(name = "fielder_id")
+    private Player fielder;
+
+    @ManyToOne
+    @JoinColumn(name = "run_out_assist_fielder_id")
+    private Player assistFielder;
+
     @Column(name = "legal_delivery", nullable = false)
     private boolean legalDelivery = true;
 
@@ -115,6 +123,12 @@ public class BallDelivery extends BaseEntity {
 
     public Player getDismissedPlayer() { return dismissedPlayer; }
     public void setDismissedPlayer(Player dismissedPlayer) { this.dismissedPlayer = dismissedPlayer; }
+
+    public Player getFielder() { return fielder; }
+    public void setFielder(Player fielder) { this.fielder = fielder; }
+
+    public Player getAssistFielder() { return assistFielder; }
+    public void setAssistFielder(Player assistFielder) { this.assistFielder = assistFielder; }
 
     public boolean isLegalDelivery() { return legalDelivery; }
     public void setLegalDelivery(boolean legalDelivery) { this.legalDelivery = legalDelivery; }

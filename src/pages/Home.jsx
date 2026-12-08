@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -88,6 +88,7 @@ export default function Home() {
   const [standingsData, setStandingsData] = useState(null);
   const [externalLive, setExternalLive] = useState(null);
   const [newsPosts, setNewsPosts] = useState([]);
+  const loadSeqRef = useRef(0);
   const [counts, setCounts] = useState({
     teams: 0,
     players: 0,
@@ -96,6 +97,7 @@ export default function Home() {
   });
 
   const loadHomeData = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     const [teamsRes, matchesRes, playersRes, tournamentsRes, extRes, newsRes] = await Promise.allSettled([
       fetchTeams({ size: 6 }),
@@ -105,6 +107,7 @@ export default function Home() {
       fetchExternalLiveMatchesApi(),
       fetchCommunityPostsApi({ size: 3 }),
     ]);
+    if (loadSeqRef.current !== seq) return;
 
     const tData = teamsRes.status === 'fulfilled' ? teamsRes.value : null;
     const mData = matchesRes.status === 'fulfilled' ? matchesRes.value : null;
@@ -130,7 +133,7 @@ export default function Home() {
 
     const allMatches = (mData?.items || []).map(mapMatchForCard);
     const trList = trData?.items || [];
-    const liveList = allMatches.filter((m) => m.status === 'Live');
+    const liveList = [...new Map(allMatches.filter((m) => m.status === 'Live').map((m) => [m.id, m])).values()];
 
     const liveWithScores = await Promise.all(
       liveList.slice(0, 6).map(async (m) => {
@@ -153,8 +156,9 @@ export default function Home() {
         return m;
       })
     );
+    if (loadSeqRef.current !== seq) return;
 
-    const pList = pData?.items || [];
+    const pList = [...new Map((pData?.items || []).map((p) => [p.id, p])).values()];
     setTeams(tData?.items || []);
     setLiveMatches(liveWithScores);
     setUpcomingMatches(allMatches.filter((m) => m.status === 'Upcoming').slice(0, 6));
@@ -170,6 +174,7 @@ export default function Home() {
 
     if (pList.length > 0) {
       Promise.allSettled(pList.map((p) => fetchPlayerStatistics(p.id))).then((statsRes) => {
+        if (loadSeqRef.current !== seq) return;
         const nextMap = {};
         statsRes.forEach((r, idx) => {
           if (r.status === 'fulfilled' && r.value) {
@@ -183,9 +188,9 @@ export default function Home() {
     if (trList.length > 0) {
       try {
         const pts = await fetchTournamentPointsTableApi(trList[0].id);
-        setStandingsData(pts);
+        if (loadSeqRef.current === seq) setStandingsData(pts);
       } catch {
-        setStandingsData(null);
+        if (loadSeqRef.current === seq) setStandingsData(null);
       }
     }
     setLoading(false);
@@ -316,7 +321,7 @@ export default function Home() {
                       <h3 style={{ fontSize: '1.02rem', marginBottom: '0.3rem' }}>{em.name}</h3>
                       <p className="team-card__summary">{em.status}</p>
                       {(em.scores || []).map((sc, idx) => (
-                        <p key={idx} style={{ fontSize: '0.85rem', margin: '0.2rem 0 0' }}>
+                        <p key={`${em.externalId}-${sc.inning || idx}`} style={{ fontSize: '0.85rem', margin: '0.2rem 0 0' }}>
                           {sc.inning}: <strong>{sc.r}/{sc.w}</strong> ({sc.o} ov)
                         </p>
                       ))}

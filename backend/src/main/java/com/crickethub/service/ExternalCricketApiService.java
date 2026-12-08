@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
-public class ExternalCricketApiService {
+public class ExternalCricketApiService implements CricketDataProvider {
 
     private static final Logger log = LoggerFactory.getLogger(ExternalCricketApiService.class);
     private static final String PROVIDER_NAME = "CricketData.org (CricAPI)";
@@ -53,10 +53,12 @@ public class ExternalCricketApiService {
         this.restClient = RestClient.builder().requestFactory(factory).build();
     }
 
+    @Override
     public boolean isConfigured() {
         return !apiKey.isBlank();
     }
 
+    @Override
     public ExternalStatusDto getStatus() {
         return new ExternalStatusDto(
             isConfigured(),
@@ -69,22 +71,44 @@ public class ExternalCricketApiService {
         );
     }
 
+    @Override
     public ExternalFeedResponse<ExternalMatchDto> getLiveMatches() {
         return fetchMatchList("/currentMatches", "live-matches");
     }
 
+    @Override
+    public ExternalFeedResponse<ExternalMatchDto> getUpcomingMatches() {
+        ExternalFeedResponse<ExternalMatchDto> all = getMatches();
+        if (!all.configured()) {
+            return all;
+        }
+        List<ExternalMatchDto> upcoming = all.items().stream()
+            .filter(m -> !m.matchStarted() && !m.matchEnded())
+            .toList();
+        return new ExternalFeedResponse<>(
+            all.configured(),
+            all.source(),
+            all.provider(),
+            all.message(),
+            all.lastUpdatedAt(),
+            upcoming
+        );
+    }
+
+    @Override
     public ExternalFeedResponse<ExternalMatchDto> getMatches() {
         return fetchMatchList("/matches", "all-matches");
     }
 
+    @Override
     public ExternalFeedResponse<ExternalSeriesDto> getSeries() {
         if (!isConfigured()) {
             return unconfiguredFeed();
         }
         try {
-            JsonNode root = getJsonCached("series", "/series", Map.of("offset", "0"));
+            CachedResult result = getJsonCached("series", "/series", Map.of("offset", "0"));
             List<ExternalSeriesDto> items = new ArrayList<>();
-            JsonNode data = root.path("data");
+            JsonNode data = result.payload().path("data");
             if (data.isArray()) {
                 for (JsonNode n : data) {
                     items.add(new ExternalSeriesDto(
@@ -100,12 +124,13 @@ public class ExternalCricketApiService {
                     ));
                 }
             }
-            return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, null, Instant.now(), items);
+            return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, result.warning(), result.fetchedAt(), items);
         } catch (ProviderUnavailableException ex) {
             return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, ex.getMessage(), Instant.now(), List.of());
         }
     }
 
+    @Override
     public ExternalFeedResponse<ExternalPlayerDto> searchPlayers(String search) {
         if (!isConfigured()) {
             return unconfiguredFeed();
@@ -115,9 +140,9 @@ public class ExternalCricketApiService {
                 ? Map.of("search", search.trim(), "offset", "0")
                 : Map.of("offset", "0");
             String cacheKey = "players:" + (search != null ? search.trim().toLowerCase() : "");
-            JsonNode root = getJsonCached(cacheKey, "/players", params);
+            CachedResult result = getJsonCached(cacheKey, "/players", params);
             List<ExternalPlayerDto> items = new ArrayList<>();
-            JsonNode data = root.path("data");
+            JsonNode data = result.payload().path("data");
             if (data.isArray()) {
                 for (JsonNode n : data) {
                     items.add(new ExternalPlayerDto(
@@ -128,19 +153,20 @@ public class ExternalCricketApiService {
                     ));
                 }
             }
-            return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, null, Instant.now(), items);
+            return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, result.warning(), result.fetchedAt(), items);
         } catch (ProviderUnavailableException ex) {
             return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, ex.getMessage(), Instant.now(), List.of());
         }
     }
 
+    @Override
     public ExternalScorecardDto getMatchScorecard(String externalId) {
         if (!isConfigured()) {
             return new ExternalScorecardDto(false, "UNCONFIGURED", externalId, null, null, null, List.of(), null, UNCONFIGURED_MSG, Instant.now());
         }
         try {
-            JsonNode root = getJsonCached("scorecard:" + externalId, "/match_scorecard", Map.of("id", externalId));
-            JsonNode data = root.path("data");
+            CachedResult result = getJsonCached("scorecard:" + externalId, "/match_scorecard", Map.of("id", externalId));
+            JsonNode data = result.payload().path("data");
             List<ExternalScoreDto> scores = parseScores(data.path("score"));
             return new ExternalScorecardDto(
                 true,
@@ -151,12 +177,16 @@ public class ExternalCricketApiService {
                 data.path("venue").asText(""),
                 scores,
                 data.path("scorecard"),
-                null,
-                Instant.now()
+                result.warning(),
+                result.fetchedAt()
             );
         } catch (ProviderUnavailableException ex) {
             return new ExternalScorecardDto(true, "REAL", externalId, null, null, null, List.of(), null, ex.getMessage(), Instant.now());
         }
+    }
+
+    public void clearCache() {
+        cache.clear();
     }
 
     private ExternalFeedResponse<ExternalMatchDto> fetchMatchList(String endpoint, String cacheKey) {
@@ -164,9 +194,9 @@ public class ExternalCricketApiService {
             return unconfiguredFeed();
         }
         try {
-            JsonNode root = getJsonCached(cacheKey, endpoint, Map.of("offset", "0"));
+            CachedResult result = getJsonCached(cacheKey, endpoint, Map.of("offset", "0"));
             List<ExternalMatchDto> items = new ArrayList<>();
-            JsonNode data = root.path("data");
+            JsonNode data = result.payload().path("data");
             if (data.isArray()) {
                 for (JsonNode n : data) {
                     List<String> teams = new ArrayList<>();
@@ -189,7 +219,7 @@ public class ExternalCricketApiService {
                     ));
                 }
             }
-            return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, null, Instant.now(), items);
+            return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, result.warning(), result.fetchedAt(), items);
         } catch (ProviderUnavailableException ex) {
             return new ExternalFeedResponse<>(true, "REAL", PROVIDER_NAME, ex.getMessage(), Instant.now(), List.of());
         }
@@ -210,14 +240,14 @@ public class ExternalCricketApiService {
         return scores;
     }
 
-    private JsonNode getJsonCached(String cacheKey, String path, Map<String, String> params) {
+    protected CachedResult getJsonCached(String cacheKey, String path, Map<String, String> params) {
         Instant now = Instant.now();
         CacheEntry cached = cache.get(cacheKey);
         if (cached != null && cached.expiresAt().isAfter(now)) {
-            return cached.payload();
+            return new CachedResult(cached.payload(), cached.fetchedAt(), null);
         }
 
-        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(baseUrl + path)
+        UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + path)
             .queryParam("apikey", apiKey);
         params.forEach(builder::queryParam);
         String url = builder.toUriString();
@@ -233,16 +263,25 @@ public class ExternalCricketApiService {
                 log.warn("External cricket API failure on {}: {}", path, reason);
                 throw new ProviderUnavailableException(reason);
             }
-            cache.put(cacheKey, new CacheEntry(root, now.plusSeconds(cacheTtlSeconds)));
-            return root;
+            cache.put(cacheKey, new CacheEntry(root, now, now.plusSeconds(cacheTtlSeconds)));
+            return new CachedResult(root, now, null);
         } catch (HttpClientErrorException.TooManyRequests ex) {
             log.warn("External cricket API rate limit hit on {}", path);
+            if (cached != null) {
+                return new CachedResult(cached.payload(), cached.fetchedAt(), "Showing stale cached data: external API rate limit reached.");
+            }
             throw new ProviderUnavailableException("External cricket API rate limit reached. Please retry shortly.");
         } catch (HttpClientErrorException ex) {
             log.warn("External cricket API HTTP {} on {}", ex.getStatusCode().value(), path);
+            if (cached != null) {
+                return new CachedResult(cached.payload(), cached.fetchedAt(), "Showing stale cached data: provider returned HTTP " + ex.getStatusCode().value());
+            }
             throw new ProviderUnavailableException("External cricket provider returned HTTP " + ex.getStatusCode().value());
         } catch (ResourceAccessException ex) {
             log.warn("External cricket API timeout or network error on {}", path);
+            if (cached != null) {
+                return new CachedResult(cached.payload(), cached.fetchedAt(), "Showing stale cached data: external provider timed out or is unreachable.");
+            }
             throw new ProviderUnavailableException("External cricket provider timed out or is unreachable.");
         }
     }
@@ -251,8 +290,9 @@ public class ExternalCricketApiService {
         return new ExternalFeedResponse<>(false, "UNCONFIGURED", PROVIDER_NAME, UNCONFIGURED_MSG, Instant.now(), List.of());
     }
 
-    private record CacheEntry(JsonNode payload, Instant expiresAt) {
-    }
+    private record CacheEntry(JsonNode payload, Instant fetchedAt, Instant expiresAt) {}
+
+    protected record CachedResult(JsonNode payload, Instant fetchedAt, String warning) {}
 
     private static class ProviderUnavailableException extends RuntimeException {
         ProviderUnavailableException(String message) {

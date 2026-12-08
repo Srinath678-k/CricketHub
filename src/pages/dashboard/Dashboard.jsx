@@ -9,6 +9,7 @@ import {
   CalendarPlus,
   Heart,
   History,
+  MessageSquare,
   Pencil,
   Radio,
   Shield,
@@ -24,6 +25,7 @@ import { fetchMyDashboardApi, fetchUserActivityApi, resolveUploadUrl } from '../
 import { fetchMyPlayerProfileApi } from '../../services/api/playersApi';
 import { fetchMatches } from '../../services/api/matchesApi';
 import { fetchPlayerStatistics } from '../../services/api/analyticsApi';
+import { fetchCommunityPostsApi } from '../../services/api/communityApi';
 import { getInitials } from '../../utils/cricketConstants';
 import '../../styles/dashboard.css';
 
@@ -33,6 +35,7 @@ export default function Dashboard() {
   const [myPlayer, setMyPlayer] = useState(null);
   const [myStats, setMyStats] = useState(null);
   const [myMatches, setMyMatches] = useState([]);
+  const [myPostsCount, setMyPostsCount] = useState(0);
   const [avatarBroken, setAvatarBroken] = useState(false);
   const [recentActivity, setRecentActivity] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,8 +49,9 @@ export default function Dashboard() {
       fetchMyPlayerProfileApi(),
       fetchUserActivityApi(),
       fetchMatches({ size: 30 }),
+      fetchCommunityPostsApi({ size: 50 }),
     ])
-      .then(async ([dashRes, playerRes, actRes, matchesRes]) => {
+      .then(async ([dashRes, playerRes, actRes, matchesRes, postsRes]) => {
         if (!active) return;
         if (dashRes.status === 'fulfilled') {
           setDashboard(dashRes.value);
@@ -82,6 +86,10 @@ export default function Dashboard() {
           ? actRes.value
           : [];
         setRecentActivity(actList.slice(0, 5));
+
+        const postsList = postsRes.status === 'fulfilled' ? postsRes.value?.items || [] : [];
+        const authored = user?.id ? postsList.filter((p) => p.authorId === user.id).length : 0;
+        setMyPostsCount(authored);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -212,6 +220,7 @@ export default function Dashboard() {
             <StatCard label="Favorite Players" value={favoritePlayers.length} note="Tracked athletes" icon={User} />
             <StatCard label="Followed Tournaments" value={followedTournaments.length} note="Active leagues" icon={Trophy} />
             <StatCard label="Live Matches" value={liveMatches.length} note="In progress now" icon={Radio} />
+            <StatCard label="My Posts" value={myPostsCount} note="Community updates" icon={MessageSquare} />
           </div>
 
           {/* My Player Profile & Performance Overview */}

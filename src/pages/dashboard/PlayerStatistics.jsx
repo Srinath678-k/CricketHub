@@ -15,11 +15,12 @@ import StatCard from '../../components/dashboard/StatCard';
 import EmptyState from '../../components/EmptyState';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import { useAuth } from '../../context/AuthContext';
-import { fetchPlayers } from '../../services/api/playersApi';
+import { fetchMyPlayerProfileApi } from '../../services/api/playersApi';
 import { fetchTeams } from '../../services/api/teamsApi';
 import { fetchMatches } from '../../services/api/matchesApi';
 import { fetchTournaments } from '../../services/api/tournamentsApi';
-import { fetchPlayerMatchHistory, fetchPlayerStatistics } from '../../services/api/analyticsApi';
+import { fetchPlayerMatchHistoryPaged, fetchPlayerStatistics } from '../../services/api/analyticsApi';
+import PlayerAnalyticsCharts from '../../components/PlayerAnalyticsCharts';
 import '../../styles/statistics.css';
 import '../../styles/points-table.css';
 
@@ -44,6 +45,10 @@ export default function PlayerStatistics() {
   const [format, setFormat] = useState('');
   const [season, setSeason] = useState('');
   const [tournamentId, setTournamentId] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyMeta, setHistoryMeta] = useState({ page: 0, totalPages: 0, totalElements: 0 });
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -65,24 +70,28 @@ export default function PlayerStatistics() {
   useEffect(() => {
     let active = true;
     async function resolvePlayer() {
-      if (!user?.fullName) {
+      if (!user?.id) {
         setLoading(false);
         return;
       }
       setLoading(true);
+      setError('');
       try {
-        const res = await fetchPlayers({ search: user.fullName, size: 10 });
-        const matched = (res?.items || []).find(
-          (p) => p.fullName?.toLowerCase() === user.fullName?.toLowerCase()
-        );
+        const myProfile = await fetchMyPlayerProfileApi();
         if (active) {
-          setPlayerId(matched?.id || null);
-          setPlayerName(matched?.fullName || user.fullName);
-          if (!matched) setLoading(false);
+          setPlayerId(myProfile?.id || null);
+          setPlayerName(myProfile?.fullName || user.fullName || '');
+          if (!myProfile?.id) setLoading(false);
         }
       } catch (err) {
         if (active) {
-          setError(err.normalizedMessage || 'Unable to resolve player profile.');
+          const status = err?.statusCode || err?.response?.status;
+          if (status === 404) {
+            setPlayerId(null);
+            setPlayerName(user.fullName || '');
+          } else {
+            setError(err.normalizedMessage || 'Unable to load your player profile.');
+          }
           setLoading(false);
         }
       }
@@ -91,7 +100,11 @@ export default function PlayerStatistics() {
     return () => {
       active = false;
     };
-  }, [user?.fullName]);
+  }, [user?.id, user?.fullName]);
+
+  useEffect(() => {
+    setHistoryPage(0);
+  }, [format, season, tournamentId, startDate, endDate, playerId]);
 
   useEffect(() => {
     if (!playerId) return;
@@ -102,15 +115,22 @@ export default function PlayerStatistics() {
       format: format || undefined,
       season: season.trim() || undefined,
       tournamentId: tournamentId ? Number(tournamentId) : undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
     };
     Promise.all([
       fetchPlayerStatistics(playerId, params),
-      fetchPlayerMatchHistory(playerId, params).catch(() => []),
+      fetchPlayerMatchHistoryPaged(playerId, { ...params, page: historyPage, size: 6 }).catch(() => null),
     ])
-      .then(([st, hist]) => {
+      .then(([st, histPaged]) => {
         if (!active) return;
         setStats(st);
-        setHistory(Array.isArray(hist) ? hist : []);
+        setHistory(Array.isArray(histPaged?.items) ? histPaged.items : []);
+        setHistoryMeta({
+          page: histPaged?.page ?? 0,
+          totalPages: histPaged?.totalPages ?? 0,
+          totalElements: histPaged?.totalElements ?? 0,
+        });
       })
       .catch((err) => {
         if (active) setError(err.normalizedMessage || 'Unable to load player statistics.');
@@ -122,7 +142,7 @@ export default function PlayerStatistics() {
     return () => {
       active = false;
     };
-  }, [playerId, format, season, tournamentId]);
+  }, [playerId, format, season, tournamentId, startDate, endDate, historyPage]);
 
   useEffect(() => {
     if (!selectedTeamId) {
@@ -293,6 +313,22 @@ export default function PlayerStatistics() {
               </option>
             ))}
           </select>
+
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            aria-label="Filter statistics from start date"
+            className="teams-filter-select"
+          />
+
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            aria-label="Filter statistics to end date"
+            className="teams-filter-select"
+          />
         </div>
       </section>
 
@@ -343,7 +379,7 @@ export default function PlayerStatistics() {
           </section>
 
           {/* Complete Batting & Bowling Breakdown */}
-          <div className="charts-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+          <div className="charts-grid charts-grid--equal">
             <section className="dash-panel">
               <div className="dash-panel__header">
                 <h3 className="dash-panel__title">Batting Career Breakdown</h3>
@@ -380,6 +416,7 @@ export default function PlayerStatistics() {
                     <tr><td>Strike Rate</td><td className="num">{bowl?.bowlingStrikeRate ?? 0}</td></tr>
                     <tr><td>Best Bowling</td><td className="num">{bowl?.bestBowlingFigures || '—'}</td></tr>
                     <tr><td>Maidens</td><td className="num">{bowl?.maidens ?? 0}</td></tr>
+                    <tr><td>Wides / No-Balls</td><td className="num">{bowl?.wides ?? 0} / {bowl?.noBalls ?? 0}</td></tr>
                     <tr><td>5-Wicket Hauls</td><td className="num">{bowl?.fiveWicketHauls ?? 0}</td></tr>
                   </tbody>
                 </table>
@@ -456,26 +493,72 @@ export default function PlayerStatistics() {
             </section>
           </div>
 
+          <PlayerAnalyticsCharts
+            history={history}
+            formatBreakdown={stats?.formatBreakdown || []}
+          />
+
           <section className="dash-panel">
             <div className="dash-panel__header">
-              <h2 className="dash-panel__title">Recent Match Performances ({history.length})</h2>
+              <h3 className="dash-panel__title">Fielding Contributions</h3>
+              <span className="dash-badge dash-badge--neutral">
+                {stats?.fielding?.available ? 'Tracked' : 'Unavailable'}
+              </span>
+            </div>
+            <p className="team-card__summary">
+              {stats?.fielding?.note ||
+                'Individual fielder attribution (catches, run-outs, stumpings) is not recorded on delivery records in the current schema.'}
+            </p>
+          </section>
+
+          <section className="dash-panel">
+            <div className="dash-panel__header">
+              <h2 className="dash-panel__title">Recent Match Performances ({historyMeta.totalElements})</h2>
+              {historyMeta.totalPages > 1 && (
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={historyPage <= 0}
+                    onClick={() => setHistoryPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="team-card__summary">
+                    Page {historyMeta.page + 1} of {historyMeta.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    disabled={historyPage + 1 >= historyMeta.totalPages}
+                    onClick={() => setHistoryPage((p) => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
             </div>
             {history.length === 0 ? (
               <p className="team-card__summary">No completed innings yet.</p>
             ) : (
               <div className="request-list">
-                {history.slice(0, 6).map((m, idx) => (
+                {history.map((m, idx) => (
                   <div key={`${m.matchId}-${idx}`} className="request-row">
                     <div className="request-row__info">
                       <span className="request-row__title">{m.matchTitle}</span>
-                      <span className="request-row__meta">{m.format} &bull; {m.matchDate}</span>
+                      <span className="request-row__meta">
+                        {m.format} &bull; {m.matchDate}
+                        {m.opponentName ? ` • vs ${m.opponentName}` : ''}
+                        {m.tournamentName ? ` • ${m.tournamentName}` : ''}
+                        {m.dismissalText ? ` • ${m.dismissalText}` : ''}
+                      </span>
                     </div>
                     <div className="request-row__actions">
                       <span className="dash-badge">
                         <Activity size={12} /> Bat: {m.runsScored}({m.ballsFaced}){m.out ? '' : '*'}
                       </span>
                       <span className="dash-badge dash-badge--neutral">
-                        Bowl: {m.wicketsTaken}/{m.runsConceded}
+                        Bowl: {m.wicketsTaken}/{m.runsConceded} ({m.bowlingOvers} ov)
                       </span>
                     </div>
                   </div>

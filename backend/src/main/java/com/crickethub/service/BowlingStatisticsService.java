@@ -2,10 +2,12 @@ package com.crickethub.service;
 
 import com.crickethub.dto.BowlingStatsDto;
 import com.crickethub.entity.PlayerInningsStats;
+import com.crickethub.repository.BallDeliveryRepository;
 import com.crickethub.repository.PlayerInningsStatsRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,9 +19,14 @@ import java.util.Set;
 public class BowlingStatisticsService {
 
     private final PlayerInningsStatsRepository statsRepository;
+    private final BallDeliveryRepository deliveryRepository;
 
-    public BowlingStatisticsService(PlayerInningsStatsRepository statsRepository) {
+    public BowlingStatisticsService(
+        PlayerInningsStatsRepository statsRepository,
+        BallDeliveryRepository deliveryRepository
+    ) {
         this.statsRepository = statsRepository;
+        this.deliveryRepository = deliveryRepository;
     }
 
     public BowlingStatsDto computeBowlingStats(
@@ -28,9 +35,65 @@ public class BowlingStatisticsService {
         String season,
         Long tournamentId
     ) {
-        List<PlayerInningsStats> rows = statsRepository.findFilteredByPlayer(
-            playerId, normalize(format), normalize(season), tournamentId
+        return computeBowlingStats(playerId, format, season, tournamentId, null, null);
+    }
+
+    public BowlingStatsDto computeBowlingStats(
+        Long playerId,
+        String format,
+        String season,
+        Long tournamentId,
+        LocalDate startDate,
+        LocalDate endDate
+    ) {
+        return computeBowlingStats(playerId, format, season, tournamentId, startDate, endDate, false);
+    }
+
+    public BowlingStatsDto computeBowlingStats(
+        Long playerId,
+        String format,
+        String season,
+        Long tournamentId,
+        LocalDate startDate,
+        LocalDate endDate,
+        boolean completedOnly
+    ) {
+        String normFormat = normalize(format);
+        String normSeason = normalize(season);
+        List<PlayerInningsStats> rows = completedOnly
+            ? statsRepository.findCompletedByPlayer(
+                playerId, normFormat, normSeason, tournamentId, startDate, endDate)
+            : statsRepository.findActiveOrCompletedByPlayer(
+                playerId, normFormat, normSeason, tournamentId, startDate, endDate);
+        long[] extras = fetchBowlerExtras(playerId, normFormat, normSeason, tournamentId, startDate, endDate);
+        return computeFromRows(rows, extras[0], extras[1]);
+    }
+
+    public long[] fetchBowlerExtras(
+        Long playerId,
+        String format,
+        String season,
+        Long tournamentId,
+        LocalDate startDate,
+        LocalDate endDate
+    ) {
+        Object[] result = deliveryRepository.sumBowlerExtras(
+            playerId, normalize(format), normalize(season), tournamentId, startDate, endDate
         );
+        if (result == null || result.length == 0) {
+            return new long[]{0L, 0L};
+        }
+        // Hibernate/Spring Data JPA wraps a single-row multi-select as Object[] inside Object[]
+        Object[] row = (result[0] instanceof Object[] nested) ? nested : result;
+        if (row.length < 2) {
+            return new long[]{0L, 0L};
+        }
+        long wides = row[0] instanceof Number n ? n.longValue() : 0L;
+        long noBalls = row[1] instanceof Number n ? n.longValue() : 0L;
+        return new long[]{wides, noBalls};
+    }
+
+    public BowlingStatsDto computeFromRows(List<PlayerInningsStats> rows, long wides, long noBalls) {
 
         Set<Long> matchIds = new HashSet<>();
         Map<Long, Integer> matchWickets = new HashMap<>();
@@ -97,7 +160,9 @@ public class BowlingStatisticsService {
             bowlingStrikeRate,
             bestBowling,
             fiveWicketHauls,
-            tenWicketHauls
+            tenWicketHauls,
+            wides,
+            noBalls
         );
     }
 

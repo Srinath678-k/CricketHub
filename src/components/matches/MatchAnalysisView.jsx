@@ -66,22 +66,24 @@ export default function MatchAnalysisView({ analysis }) {
               {overs.length === 0 ? (
                 <p className="team-card__summary">No overs bowled yet.</p>
               ) : (
-                <div className="bar-chart" style={{ gridTemplateColumns: `repeat(${Math.min(overs.length, 10)}, minmax(0, 1fr))` }}>
-                  {overs.slice(0, 10).map((o) => {
-                    const heightPct = Math.max(10, Math.round((o.runsInOver / maxOverRuns) * 100));
-                    return (
-                      <div key={o.overNumber} className="bar-chart__col" title={`Over ${o.overNumber}: ${o.runsInOver} runs, ${o.wicketsInOver} wkt(s)`}>
-                        <span className="bar-chart__value">
-                          {o.runsInOver}
-                          {o.wicketsInOver > 0 ? `(${o.wicketsInOver}W)` : ''}
-                        </span>
-                        <div className="bar-chart__track">
-                          <div className="bar-chart__fill" style={{ height: `${heightPct}%` }} />
+                <div className="bar-chart-scroll">
+                  <div className="bar-chart bar-chart--overs">
+                    {overs.slice(0, 10).map((o) => {
+                      const heightPct = Math.max(10, Math.round((o.runsInOver / maxOverRuns) * 100));
+                      return (
+                        <div key={o.overNumber} className="bar-chart__col" title={`Over ${o.overNumber}: ${o.runsInOver} runs, ${o.wicketsInOver} wkt(s)`}>
+                          <span className="bar-chart__value">
+                            {o.runsInOver}
+                            {o.wicketsInOver > 0 ? `(${o.wicketsInOver}W)` : ''}
+                          </span>
+                          <div className="bar-chart__track">
+                            <div className="bar-chart__fill" style={{ height: `${heightPct}%` }} />
+                          </div>
+                          <span className="bar-chart__label">Ov {o.overNumber}</span>
                         </div>
-                        <span className="bar-chart__label">Ov {o.overNumber}</span>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </section>

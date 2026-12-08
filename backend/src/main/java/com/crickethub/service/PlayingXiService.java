@@ -51,8 +51,10 @@ public class PlayingXiService {
         Match match = matchRepository.findById(matchId)
             .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
 
-        if ("LIVE".equalsIgnoreCase(match.getStatus()) || "COMPLETED".equalsIgnoreCase(match.getStatus())) {
-            throw new IllegalArgumentException("Playing XI is locked once the match has started");
+        if ("LIVE".equalsIgnoreCase(match.getStatus())
+            || "COMPLETED".equalsIgnoreCase(match.getStatus())
+            || "ABANDONED".equalsIgnoreCase(match.getStatus())) {
+            throw new IllegalArgumentException("Playing XI is locked once the match has started or concluded");
         }
 
         Team team = teamRepository.findById(req.teamId())
@@ -66,8 +68,22 @@ public class PlayingXiService {
             accessControl.assertTeamCaptainOrAdmin(team, authentication);
         }
 
-        if (req.players().size() != 11) {
-            throw new IllegalArgumentException("Playing XI must contain exactly 11 players");
+        long starterCount = req.players().stream().filter(p -> !p.substitute()).count();
+        long subCount = req.players().stream().filter(PlayingXiDto.PlayingXiPlayerInput::substitute).count();
+        if (starterCount != 11) {
+            throw new IllegalArgumentException("Playing XI must contain exactly 11 starting players");
+        }
+        if (subCount > 4) {
+            throw new IllegalArgumentException("At most 4 substitute players can be nominated");
+        }
+
+        long captainCount = req.players().stream().filter(PlayingXiDto.PlayingXiPlayerInput::captain).count();
+        long keeperCount = req.players().stream().filter(PlayingXiDto.PlayingXiPlayerInput::wicketkeeper).count();
+        if (captainCount > 1) {
+            throw new IllegalArgumentException("Only one captain can be assigned in the Playing XI");
+        }
+        if (keeperCount > 1) {
+            throw new IllegalArgumentException("Only one wicketkeeper can be assigned in the Playing XI");
         }
 
         Set<Long> seenPlayers = new HashSet<>();
@@ -80,6 +96,9 @@ public class PlayingXiService {
             }
             if (!seenOrders.add(input.battingOrder())) {
                 throw new IllegalArgumentException("Duplicate batting order position: " + input.battingOrder());
+            }
+            if (input.substitute() && (input.captain() || input.wicketkeeper())) {
+                throw new IllegalArgumentException("Substitute players cannot be designated as captain or wicketkeeper");
             }
             Player player = playerRepository.findById(input.playerId())
                 .orElseThrow(() -> new ResourceNotFoundException("Player not found with id: " + input.playerId()));
@@ -97,6 +116,7 @@ public class PlayingXiService {
             entry.setBattingOrder(input.battingOrder());
             entry.setCaptain(input.captain());
             entry.setWicketkeeper(input.wicketkeeper());
+            entry.setSubstitute(input.substitute());
             toSave.add(entry);
         }
 
@@ -129,7 +149,8 @@ public class PlayingXiService {
                 e.getPlayer().getPlayingRole(),
                 e.getBattingOrder(),
                 e.isCaptain(),
-                e.isWicketkeeper()
+                e.isWicketkeeper(),
+                e.isSubstitute()
             ))
             .toList();
         return new PlayingXiDto(matchId, team.getId(), team.getName(), list);

@@ -23,12 +23,20 @@ import {
   unfollowTournamentApi,
 } from '../../services/api/userProfileApi';
 import {
+  advanceKnockoutRoundApi,
   createTournamentFixtureApi,
   fetchTournamentBracketApi,
   fetchTournamentById,
   fetchTournamentFixturesApi,
   fetchTournamentOverviewApi,
   fetchTournamentPointsTableApi,
+  fetchTournamentRegistrationsApi,
+  generateTournamentFixturesApi,
+  previewTournamentFixturesApi,
+  recalculateTournamentStandingsApi,
+  registerTeamForTournamentApi,
+  reviewTournamentRegistrationApi,
+  setTournamentStatusApi,
   updateFixtureApi,
 } from '../../services/api/tournamentsApi';
 import { fetchTeams } from '../../services/api/teamsApi';
@@ -56,7 +64,19 @@ export default function TournamentDetails() {
   const [pointsData, setPointsData] = useState(null);
   const [bracket, setBracket] = useState(null);
   const [leaders, setLeaders] = useState(null);
+  const [registrations, setRegistrations] = useState([]);
   const [allTeams, setAllTeams] = useState([]);
+  const [registerTeamId, setRegisterTeamId] = useState('');
+  const [showGenerator, setShowGenerator] = useState(false);
+  const [genForm, setGenForm] = useState({
+    mode: 'SINGLE_ROUND_ROBIN',
+    startDate: '',
+    matchTime: '19:30',
+    venue: '',
+    overs: 20,
+    daysBetweenRounds: 1,
+  });
+  const [fixturePreview, setFixturePreview] = useState(null);
 
   const [activeTab, setActiveTab] = useState('overview');
   const [statusFilter, setStatusFilter] = useState('');
@@ -80,13 +100,14 @@ export default function TournamentDetails() {
     setLoading(true);
     setError('');
     try {
-      const [tourData, overData, fixData, ptsData, brkData, topData] = await Promise.all([
+      const [tourData, overData, fixData, ptsData, brkData, topData, regData] = await Promise.all([
         fetchTournamentById(id),
         fetchTournamentOverviewApi(id).catch(() => null),
         fetchTournamentFixturesApi(id).catch(() => []),
         fetchTournamentPointsTableApi(id).catch(() => null),
         fetchTournamentBracketApi(id).catch(() => null),
         fetchTopPerformers({ tournamentId: Number(id) }).catch(() => null),
+        fetchTournamentRegistrationsApi(id).catch(() => []),
       ]);
       setTournament(tourData);
       setOverview(overData);
@@ -94,6 +115,7 @@ export default function TournamentDetails() {
       setPointsData(ptsData);
       setBracket(brkData);
       setLeaders(topData);
+      setRegistrations(Array.isArray(regData) ? regData : []);
     } catch (err) {
       setError(err.normalizedMessage || 'Unable to load tournament details.');
     } finally {
@@ -136,15 +158,19 @@ export default function TournamentDetails() {
   useEffect(() => {
     const numericId = Number(id);
     if (!Number.isFinite(numericId) || numericId <= 0) return undefined;
+    let active = true;
     const unsubscribe = subscribeToTournamentStandings(id, (updatedTable) => {
-      if (updatedTable) {
+      if (updatedTable && active) {
         setPointsData(updatedTable);
-        fetchTournamentOverviewApi(id).then(setOverview).catch(() => {});
-        fetchTournamentFixturesApi(id).then(setFixtures).catch(() => {});
-        fetchTournamentBracketApi(id).then(setBracket).catch(() => {});
+        fetchTournamentOverviewApi(id).then((d) => { if (active) setOverview(d); }).catch(() => {});
+        fetchTournamentFixturesApi(id).then((d) => { if (active) setFixtures(d); }).catch(() => {});
+        fetchTournamentBracketApi(id).then((d) => { if (active) setBracket(d); }).catch(() => {});
       }
     });
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [id]);
 
   const handleToggleFollowTournament = async () => {
@@ -289,7 +315,27 @@ export default function TournamentDetails() {
                 {tournament.format} &bull; {tournament.tournamentType} &bull; {tournament.location} &bull; {tournament.startDate} to {tournament.endDate}
               </p>
             </div>
-            <span className="dash-badge">{tournament.status}</span>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="dash-badge">{tournament.status}</span>
+              {isAdmin && tournament.status !== 'ARCHIVED' && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={async () => {
+                    if (!window.confirm(`Archive ${tournament.name}? Historical matches and standings will be preserved.`)) return;
+                    try {
+                      await setTournamentStatusApi(id, 'ARCHIVED');
+                      setFeedback({ type: 'success', message: 'Tournament archived.' });
+                      await loadTournamentData();
+                    } catch (err) {
+                      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to archive tournament.' });
+                    }
+                  }}
+                >
+                  Archive
+                </button>
+              )}
+            </div>
           </div>
 
           {(tournament.venueInfo || tournament.rulesSummary) && (
@@ -357,15 +403,137 @@ export default function TournamentDetails() {
             <div className="dash-panel__header">
               <h2 className="dash-panel__title">Tournament Fixtures ({filteredFixtures.length})</h2>
               {isAdmin && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  onClick={() => setShowAddFixture((p) => !p)}
-                >
-                  <Plus size={15} /> {showAddFixture ? 'Close Form' : 'Schedule Fixture'}
-                </button>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => {
+                      setShowGenerator((p) => !p);
+                      setFixturePreview(null);
+                    }}
+                  >
+                    {showGenerator ? 'Close Generator' : 'Generate Fixtures'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={() => setShowAddFixture((p) => !p)}
+                  >
+                    <Plus size={15} /> {showAddFixture ? 'Close Form' : 'Schedule Fixture'}
+                  </button>
+                </div>
               )}
             </div>
+
+            {showGenerator && isAdmin && (
+              <div className="dash-panel" style={{ marginBottom: '1rem' }}>
+                <h3 className="dash-panel__title" style={{ marginBottom: '0.75rem' }}>Auto-Generate Tournament Fixtures</h3>
+                <div className="form-grid-2">
+                  <div className="form-field">
+                    <label className="form-field__label">Schedule Mode</label>
+                    <select
+                      className="form-field__select"
+                      value={genForm.mode}
+                      onChange={(e) => setGenForm((p) => ({ ...p, mode: e.target.value }))}
+                    >
+                      <option value="SINGLE_ROUND_ROBIN">Single Round-Robin</option>
+                      <option value="DOUBLE_ROUND_ROBIN">Double Round-Robin</option>
+                      <option value="KNOCKOUT">Knockout</option>
+                      <option value="QUARTER_FINAL">Quarter-Finals</option>
+                      <option value="SEMI_FINAL">Semi-Finals</option>
+                      <option value="FINAL">Final</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label className="form-field__label">Start Date</label>
+                    <input
+                      type="date"
+                      className="form-field__input"
+                      value={genForm.startDate || tournament.startDate || ''}
+                      onChange={(e) => setGenForm((p) => ({ ...p, startDate: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label className="form-field__label">Venue</label>
+                    <input
+                      type="text"
+                      className="form-field__input"
+                      placeholder={tournament.location}
+                      value={genForm.venue}
+                      onChange={(e) => setGenForm((p) => ({ ...p, venue: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label className="form-field__label">Overs</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      className="form-field__input"
+                      value={genForm.overs}
+                      onChange={(e) => setGenForm((p) => ({ ...p, overs: Number(e.target.value) }))}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-secondary"
+                    onClick={async () => {
+                      try {
+                        const preview = await previewTournamentFixturesApi(id, {
+                          ...genForm,
+                          startDate: genForm.startDate || tournament.startDate,
+                          venue: genForm.venue || tournament.location,
+                        });
+                        setFixturePreview(preview);
+                        setFeedback({ type: 'success', message: `Preview ready: ${preview.fixtures.length} slots.` });
+                      } catch (err) {
+                        setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to preview fixtures.' });
+                      }
+                    }}
+                  >
+                    Preview Draft
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    onClick={async () => {
+                      try {
+                        await generateTournamentFixturesApi(id, {
+                          ...genForm,
+                          startDate: genForm.startDate || tournament.startDate,
+                          venue: genForm.venue || tournament.location,
+                        });
+                        setShowGenerator(false);
+                        setFixturePreview(null);
+                        setFeedback({ type: 'success', message: 'Fixtures generated and published!' });
+                        await loadTournamentData();
+                      } catch (err) {
+                        setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to publish fixtures.' });
+                      }
+                    }}
+                  >
+                    Publish Fixtures
+                  </button>
+                </div>
+                {fixturePreview && (
+                  <div className="request-list" style={{ marginTop: '0.75rem' }}>
+                    {fixturePreview.byeTeams?.length > 0 && (
+                      <p className="team-card__summary">Byes: {fixturePreview.byeTeams.join(', ')}</p>
+                    )}
+                    {fixturePreview.fixtures.map((d) => (
+                      <div key={d.fixtureNumber} className="request-row">
+                        <span className="request-row__title">
+                          #{d.fixtureNumber} ({d.stage}) &bull; {d.bye ? `${d.team1Name} — BYE` : `${d.team1Name} vs ${d.team2Name}`}
+                        </span>
+                        <span className="request-row__meta">{d.matchDate} &bull; {d.matchTime}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {showAddFixture && isAdmin && (
               <form onSubmit={handleCreateFixture} className="dash-panel" style={{ marginBottom: '1rem' }}>
@@ -521,42 +689,156 @@ export default function TournamentDetails() {
 
         {/* Points Table Tab */}
         {activeTab === 'points' && (
-          <PointsTable standings={pointsData?.standings || []} pointsMeta={pointsData} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {isAdmin && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-secondary"
+                  onClick={async () => {
+                    try {
+                      const updated = await recalculateTournamentStandingsApi(id);
+                      setPointsData(updated);
+                      setFeedback({ type: 'success', message: 'Standings recalculated.' });
+                    } catch (err) {
+                      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to recalculate standings.' });
+                    }
+                  }}
+                >
+                  Recalculate Standings
+                </button>
+              </div>
+            )}
+            <PointsTable standings={pointsData?.standings || []} pointsMeta={pointsData} />
+          </div>
         )}
 
         {/* Knockout Bracket Tab */}
-        {activeTab === 'bracket' && <KnockoutBracket bracket={bracket} />}
+        {activeTab === 'bracket' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {isAdmin && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={async () => {
+                    try {
+                      await advanceKnockoutRoundApi(id, {});
+                      setFeedback({ type: 'success', message: 'Advanced to next knockout round!' });
+                      await loadTournamentData();
+                    } catch (err) {
+                      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to advance knockout round.' });
+                    }
+                  }}
+                >
+                  Advance Next Knockout Round
+                </button>
+              </div>
+            )}
+            <KnockoutBracket bracket={bracket} />
+          </div>
+        )}
 
         {/* Registered Teams Tab */}
         {activeTab === 'teams' && (
           <section className="dash-panel">
             <div className="dash-panel__header">
               <h2 className="dash-panel__title">
-                Registered Teams ({(tournament.participatingTeams || []).length} / {tournament.maxTeams || '—'})
+                Registered Teams ({registrations.filter((r) => r.status === 'APPROVED').length} / {tournament.maxTeams || '—'})
               </h2>
               {isAuthenticated && (
-                <Link to={`/tournaments/${id}/register`} className="btn btn-sm btn-primary">
-                  <Plus size={15} /> Register Team
+                <Link to={`/tournaments/${id}/register`} className="btn btn-sm btn-secondary">
+                  <Plus size={15} /> Registration Page
                 </Link>
               )}
             </div>
-            {(tournament.participatingTeams || []).length === 0 ? (
+
+            {isAdmin && allTeams.length > 0 && (
+              <div className="teams-filter-grid" style={{ marginBottom: '1rem' }}>
+                <select
+                  className="teams-filter-select"
+                  value={registerTeamId}
+                  onChange={(e) => setRegisterTeamId(e.target.value)}
+                  aria-label="Select team to register"
+                >
+                  <option value="">Register existing team...</option>
+                  {allTeams
+                    .filter((t) => !registrations.some((r) => Number(r.teamId) === Number(t.id)))
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!registerTeamId}
+                  onClick={async () => {
+                    try {
+                      await registerTeamForTournamentApi(id, Number(registerTeamId));
+                      setRegisterTeamId('');
+                      setFeedback({ type: 'success', message: 'Team registered (pending approval).' });
+                      await loadTournamentData();
+                    } catch (err) {
+                      setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to register team.' });
+                    }
+                  }}
+                >
+                  Register Team
+                </button>
+              </div>
+            )}
+
+            {registrations.length === 0 ? (
               <p className="team-card__summary">No teams registered for this tournament yet.</p>
             ) : (
               <div className="request-list">
-                {tournament.participatingTeams.map((team) => (
-                  <div key={team.id} className="request-row">
+                {registrations.map((reg) => (
+                  <div key={reg.teamId} className="request-row">
                     <div className="request-row__info">
-                      <Link to={`/teams/${team.id}`} className="request-row__title">
-                        {team.name}
+                      <Link to={`/teams/${reg.teamId}`} className="request-row__title">
+                        {reg.teamName}
                       </Link>
                       <span className="request-row__meta">
-                        {team.shortCode || 'TM'} &bull; {team.location || team.country || 'Club Squad'}
+                        {reg.shortCode || 'TM'} &bull; Status: {reg.status}
                       </span>
                     </div>
-                    <Link to={`/teams/${team.id}`} className="btn btn-sm btn-secondary">
-                      View Team
-                    </Link>
+                    <div className="request-row__actions">
+                      <span className="dash-badge dash-badge--neutral">{reg.status}</span>
+                      {isAdmin && reg.status !== 'APPROVED' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={async () => {
+                            try {
+                              await reviewTournamentRegistrationApi(id, reg.teamId, 'APPROVED');
+                              setFeedback({ type: 'success', message: `${reg.teamName} approved.` });
+                              await loadTournamentData();
+                            } catch (err) {
+                              setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to approve team.' });
+                            }
+                          }}
+                        >
+                          Approve
+                        </button>
+                      )}
+                      {isAdmin && reg.status !== 'REJECTED' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={async () => {
+                            try {
+                              await reviewTournamentRegistrationApi(id, reg.teamId, 'REJECTED');
+                              setFeedback({ type: 'success', message: `${reg.teamName} rejected.` });
+                              await loadTournamentData();
+                            } catch (err) {
+                              setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to reject team.' });
+                            }
+                          }}
+                        >
+                          Reject
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

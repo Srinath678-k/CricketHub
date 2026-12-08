@@ -37,6 +37,9 @@ public class MatchPlayingXi extends BaseEntity {
     @Column(name = "is_wicketkeeper", nullable = false)
     private boolean wicketkeeper;
 
+    @Column(name = "is_substitute", nullable = false)
+    private boolean substitute = false;
+
     public Match getMatch() {
         return match;
     }
@@ -83,5 +86,13 @@ public class MatchPlayingXi extends BaseEntity {
 
     public void setWicketkeeper(boolean wicketkeeper) {
         this.wicketkeeper = wicketkeeper;
+    }
+
+    public boolean isSubstitute() {
+        return substitute;
+    }
+
+    public void setSubstitute(boolean substitute) {
+        this.substitute = substitute;
     }
 }

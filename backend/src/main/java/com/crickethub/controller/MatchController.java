@@ -4,6 +4,7 @@ import com.crickethub.dto.ApiResponse;
 import com.crickethub.dto.MatchAnalysisDto;
 import com.crickethub.dto.MatchRequest;
 import com.crickethub.dto.MatchScorecardDto;
+import com.crickethub.dto.MatchStatusRequest;
 import com.crickethub.dto.MatchSummaryDto;
 import com.crickethub.dto.OverSummaryDto;
 import com.crickethub.dto.PagedResponse;
@@ -15,9 +16,11 @@ import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -77,6 +80,7 @@ public class MatchController {
     }
 
     @PostMapping
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<MatchSummaryDto>> createMatch(
         Authentication authentication,
         @Valid @RequestBody MatchRequest request
@@ -86,6 +90,7 @@ public class MatchController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<MatchSummaryDto>> updateMatch(
         Authentication authentication,
         @PathVariable Long id,
@@ -96,7 +101,20 @@ public class MatchController {
         );
     }
 
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<MatchSummaryDto>> updateMatchStatus(
+        Authentication authentication,
+        @PathVariable Long id,
+        @Valid @RequestBody MatchStatusRequest request
+    ) {
+        return ResponseEntity.ok(
+            ApiResponse.ok("Match status updated successfully", matchService.updateMatchStatus(id, request, authentication))
+        );
+    }
+
     @DeleteMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<Void>> deleteMatch(
         Authentication authentication,
         @PathVariable Long id

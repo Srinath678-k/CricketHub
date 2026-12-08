@@ -3,12 +3,17 @@ package com.crickethub.service;
 import com.crickethub.dto.PagedResponse;
 import com.crickethub.dto.PlayerSummaryDto;
 import com.crickethub.dto.TeamRequest;
+import com.crickethub.dto.TeamSquadDtos.LeadershipRequest;
+import com.crickethub.dto.TeamSquadDtos.SquadMemberRequest;
 import com.crickethub.dto.TeamSummaryDto;
+import com.crickethub.entity.Player;
 import com.crickethub.entity.Role;
 import com.crickethub.entity.Team;
 import com.crickethub.entity.User;
 import com.crickethub.exception.DuplicateResourceException;
 import com.crickethub.exception.ResourceNotFoundException;
+import com.crickethub.repository.MatchRepository;
+import com.crickethub.repository.PlayerRepository;
 import com.crickethub.repository.TeamRepository;
 import com.crickethub.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -22,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -29,17 +35,23 @@ public class TeamService {
 
     private final TeamRepository teamRepository;
     private final PlayerService playerService;
+    private final PlayerRepository playerRepository;
+    private final MatchRepository matchRepository;
     private final UserRepository userRepository;
     private final AccessControlService accessControl;
 
     public TeamService(
         TeamRepository teamRepository,
         PlayerService playerService,
+        PlayerRepository playerRepository,
+        MatchRepository matchRepository,
         UserRepository userRepository,
         AccessControlService accessControl
     ) {
         this.teamRepository = teamRepository;
         this.playerService = playerService;
+        this.playerRepository = playerRepository;
+        this.matchRepository = matchRepository;
         this.userRepository = userRepository;
         this.accessControl = accessControl;
     }
@@ -49,6 +61,20 @@ public class TeamService {
         String search,
         String country,
         String format,
+        int page,
+        int size,
+        String sortBy,
+        String sortDir
+    ) {
+        return getTeams(search, country, format, null, page, size, sortBy, sortDir);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<TeamSummaryDto> getTeams(
+        String search,
+        String country,
+        String format,
+        Boolean activeOnly,
         int page,
         int size,
         String sortBy,
@@ -65,6 +91,7 @@ public class TeamService {
                 String pattern = "%" + search.trim().toLowerCase() + "%";
                 predicates.add(cb.or(
                     cb.like(cb.lower(root.get("name")), pattern),
+                    cb.like(cb.lower(root.get("shortCode")), pattern),
                     cb.like(cb.lower(root.get("location")), pattern)
                 ));
             }
@@ -73,6 +100,9 @@ public class TeamService {
             }
             if (format != null && !format.isBlank()) {
                 predicates.add(cb.equal(cb.lower(root.get("format")), format.trim().toLowerCase()));
+            }
+            if (activeOnly != null) {
+                predicates.add(cb.equal(root.get("active"), activeOnly));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
@@ -135,6 +165,14 @@ public class TeamService {
     }
 
     @Transactional
+    public TeamSummaryDto setTeamStatus(Long id, boolean active) {
+        Team team = teamRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + id));
+        team.setActive(active);
+        return toDto(teamRepository.save(team), true);
+    }
+
+    @Transactional
     public void deleteTeam(Long id) {
         deleteTeam(id, null);
     }
@@ -146,7 +184,123 @@ public class TeamService {
         if (authentication != null) {
             accessControl.assertTeamCaptainOrAdmin(team, authentication);
         }
+        if (matchRepository.existsByTeam1IdOrTeam2Id(id, id) || !team.getTournaments().isEmpty()) {
+            throw new IllegalArgumentException(
+                "Cannot delete team associated with historical matches or tournaments; deactivate the team instead."
+            );
+        }
         teamRepository.delete(team);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlayerSummaryDto> getSquad(Long teamId, String search, String role) {
+        Team team = teamRepository.findById(teamId)
+            .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId));
+        String q = (search != null && !search.isBlank()) ? search.trim().toLowerCase() : null;
+        String r = (role != null && !role.isBlank()) ? role.trim().toLowerCase() : null;
+
+        return team.getSquadPlayers().stream()
+            .filter(p -> q == null || (p.getFullName() != null && p.getFullName().toLowerCase().contains(q)))
+            .filter(p -> r == null || (p.getPlayingRole() != null && p.getPlayingRole().toLowerCase().equals(r)))
+            .sorted(Comparator.comparing(Player::getFullName, String.CASE_INSENSITIVE_ORDER))
+            .map(playerService::toDto)
+            .toList();
+    }
+
+    @Transactional
+    public TeamSummaryDto addSquadMember(Long teamId, SquadMemberRequest req, Authentication authentication) {
+        Team team = teamRepository.findById(teamId)
+            .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId));
+        if (authentication != null) {
+            accessControl.assertTeamCaptainOrAdmin(team, authentication);
+        }
+        if (!team.isActive()) {
+            throw new IllegalArgumentException("Cannot add players to an inactive team");
+        }
+        Player player = playerRepository.findById(req.playerId())
+            .orElseThrow(() -> new ResourceNotFoundException("Player not found with id: " + req.playerId()));
+
+        if (player.getCurrentTeam() != null && player.getCurrentTeam().getId().equals(teamId)) {
+            throw new DuplicateResourceException("playerId", "Player is already a member of this squad");
+        }
+        if (team.getSquadPlayers().size() >= team.getMaxCapacity()) {
+            throw new IllegalArgumentException("Team squad has reached maximum capacity (" + team.getMaxCapacity() + ")");
+        }
+
+        if (req.playingRole() != null && !req.playingRole().isBlank()) {
+            player.setPlayingRole(req.playingRole().trim());
+        }
+        player.setCurrentTeam(team);
+        playerRepository.save(player);
+        team.getSquadPlayers().add(player);
+        team.getPlayers().add(player);
+        return toDto(teamRepository.save(team), true);
+    }
+
+    @Transactional
+    public TeamSummaryDto removeSquadMember(Long teamId, Long playerId, Authentication authentication) {
+        Team team = teamRepository.findById(teamId)
+            .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId));
+        if (authentication != null) {
+            accessControl.assertTeamCaptainOrAdmin(team, authentication);
+        }
+        Player player = playerRepository.findById(playerId)
+            .orElseThrow(() -> new ResourceNotFoundException("Player not found with id: " + playerId));
+
+        if (player.getCurrentTeam() == null || !player.getCurrentTeam().getId().equals(teamId)) {
+            throw new IllegalArgumentException("Player is not currently in this team squad");
+        }
+
+        // Preserve historical match & innings records; only clear active squad link
+        player.setCurrentTeam(null);
+        playerRepository.save(player);
+        team.getSquadPlayers().removeIf(p -> p.getId().equals(playerId));
+        team.getPlayers().removeIf(p -> p.getId().equals(playerId));
+
+        if (team.getCaptainPlayer() != null && team.getCaptainPlayer().getId().equals(playerId)) {
+            team.setCaptainPlayer(null);
+        }
+        if (team.getViceCaptainPlayer() != null && team.getViceCaptainPlayer().getId().equals(playerId)) {
+            team.setViceCaptainPlayer(null);
+        }
+        return toDto(teamRepository.save(team), true);
+    }
+
+    @Transactional
+    public TeamSummaryDto assignLeadership(Long teamId, LeadershipRequest req, Authentication authentication) {
+        Team team = teamRepository.findById(teamId)
+            .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId));
+        if (authentication != null) {
+            accessControl.assertTeamCaptainOrAdmin(team, authentication);
+        }
+        if (req.captainPlayerId() != null && req.captainPlayerId().equals(req.viceCaptainPlayerId())) {
+            throw new IllegalArgumentException("Captain and vice-captain cannot be the same player");
+        }
+
+        if (req.captainPlayerId() != null) {
+            Player captain = playerRepository.findById(req.captainPlayerId())
+                .orElseThrow(() -> new ResourceNotFoundException("Captain player not found with id: " + req.captainPlayerId()));
+            if (captain.getCurrentTeam() == null || !captain.getCurrentTeam().getId().equals(teamId)) {
+                throw new IllegalArgumentException("Captain must belong to this team squad");
+            }
+            team.setCaptainPlayer(captain);
+            team.setCaptainName(captain.getFullName());
+        } else {
+            team.setCaptainPlayer(null);
+        }
+
+        if (req.viceCaptainPlayerId() != null) {
+            Player viceCaptain = playerRepository.findById(req.viceCaptainPlayerId())
+                .orElseThrow(() -> new ResourceNotFoundException("Vice-captain player not found with id: " + req.viceCaptainPlayerId()));
+            if (viceCaptain.getCurrentTeam() == null || !viceCaptain.getCurrentTeam().getId().equals(teamId)) {
+                throw new IllegalArgumentException("Vice-captain must belong to this team squad");
+            }
+            team.setViceCaptainPlayer(viceCaptain);
+        } else {
+            team.setViceCaptainPlayer(null);
+        }
+
+        return toDto(teamRepository.save(team), true);
     }
 
     private void applyRequest(Team team, TeamRequest req) {
@@ -177,13 +331,19 @@ public class TeamService {
             t.getCountry(),
             t.getLocation(),
             t.getCoachName(),
-            t.getCaptainName() != null ? t.getCaptainName() : (t.getCaptain() != null ? t.getCaptain().getFullName() : null),
+            t.getCaptainName() != null ? t.getCaptainName()
+                : (t.getCaptainPlayer() != null ? t.getCaptainPlayer().getFullName()
+                : (t.getCaptain() != null ? t.getCaptain().getFullName() : null)),
             t.getCaptain() != null ? t.getCaptain().getId() : null,
+            t.getCaptainPlayer() != null ? t.getCaptainPlayer().getId() : null,
+            t.getViceCaptainPlayer() != null ? t.getViceCaptainPlayer().getId() : null,
+            t.getViceCaptainPlayer() != null ? t.getViceCaptainPlayer().getFullName() : null,
             t.getHomeGround(),
             t.getFormat(),
             t.getCategory(),
             t.getMaxCapacity(),
             t.getDescription(),
+            t.isActive(),
             squad
         );
     }

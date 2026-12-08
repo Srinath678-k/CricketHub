@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { setBearerToken } from '../services/apiClient';
+import { disconnectUserNotifications } from '../services/liveSocketService';
 import {
   fetchCurrentUser,
   loginUser,
@@ -42,6 +43,7 @@ export function AuthProvider({ children }) {
     refreshUser();
 
     const handleUnauthorized = () => {
+      disconnectUserNotifications();
       setUser(null);
       setBearerToken(null);
     };
@@ -175,6 +177,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear client state even if backend is unreachable
     } finally {
+      disconnectUserNotifications();
       setBearerToken(null);
       setUser(null);
     }

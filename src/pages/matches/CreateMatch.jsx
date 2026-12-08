@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, CalendarPlus, X } from 'lucide-react';
 import SectionTitle from '../../components/SectionTitle';
 import FormInput from '../../components/FormInput';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
+import { useAuth } from '../../context/AuthContext';
 import { MATCH_FORMATS } from '../../utils/cricketConstants';
 import { fetchTeams } from '../../services/api/teamsApi';
 import { fetchTournaments } from '../../services/api/tournamentsApi';
@@ -13,6 +14,7 @@ import '../../styles/profile.css';
 const FORMAT_DEFAULT_OVERS = { T10: 10, 'Turf 10': 10, T20: 20, ODI: 50, Test: 50 };
 
 export default function CreateMatch() {
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [teams, setTeams] = useState([]);
   const [tournaments, setTournaments] = useState([]);
@@ -119,6 +121,29 @@ export default function CreateMatch() {
       setSubmitting(false);
     }
   };
+
+  if (!isAuthenticated) {
+    return (
+      <section className="section">
+        <div className="container" style={{ maxWidth: '640px' }}>
+          <div className="dash-panel">
+            <h1 className="dash-panel__title">Sign In Required</h1>
+            <p className="team-card__summary">
+              Please sign in to your CricketHub account to create and schedule a match.
+            </p>
+            <div style={{ marginTop: '1rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <Link to="/login" className="btn btn-primary">
+                Sign In to Create Match
+              </Link>
+              <Link to="/matches" className="btn btn-secondary">
+                <ArrowLeft size={16} /> Back to Matches
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <>

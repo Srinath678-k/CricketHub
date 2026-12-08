@@ -24,3 +24,8 @@ export async function deleteMatchApi(id) {
   const { data } = await apiClient.delete(`/matches/${id}`);
   return data;
 }
+
+export async function updateMatchStatusApi(id, status, reason) {
+  const { data } = await apiClient.patch(`/matches/${id}/status`, { status, reason });
+  return data?.data;
+}

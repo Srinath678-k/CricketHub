@@ -21,8 +21,9 @@ import Commentary from '../../components/matches/Commentary';
 import MatchAnalysisView from '../../components/matches/MatchAnalysisView';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import Modal from '../../components/Modal';
+import { mapScorecardDto } from '../../utils/scorecardMapper';
 import { useAuth } from '../../context/AuthContext';
-import { fetchMatchById, updateMatchApi } from '../../services/api/matchesApi';
+import { deleteMatchApi, fetchMatchById, updateMatchApi, updateMatchStatusApi } from '../../services/api/matchesApi';
 import { exportMatchReport, exportScorecardCsv } from '../../utils/reportExport';
 import { fetchLiveScore } from '../../services/api/scoringApi';
 import { fetchTeamById } from '../../services/api/teamsApi';
@@ -50,57 +51,6 @@ const TABS = [
   { id: 'squads', label: 'Squads' },
 ];
 
-function mapScorecardDto(sc) {
-  if (!sc) return null;
-  const [w, b] = String(sc.oversCompleted || '0.0')
-    .split('.')
-    .map((n) => parseInt(n, 10) || 0);
-  return {
-    battingTeamName: sc.battingTeamName,
-    bowlingTeamName: sc.bowlingTeamName,
-    runs: sc.totalRuns,
-    wickets: sc.totalWickets,
-    legalBalls: w * 6 + b,
-    isCompleted: sc.status === 'COMPLETED',
-    strikerIndex: -1,
-    extras: {
-      wides: sc.wides,
-      noBalls: sc.noBalls,
-      byes: sc.byes,
-      legByes: sc.legByes,
-    },
-    batsmen: (sc.batting || []).map((row) => ({
-      id: row.playerId,
-      name: row.playerName,
-      runs: row.runs,
-      balls: row.ballsFaced,
-      fours: row.fours,
-      sixes: row.sixes,
-      out: row.out,
-      dismissal: row.dismissalText,
-    })),
-    bowlers: (sc.bowling || []).map((bw) => {
-      const [bwW, bwB] = String(bw.overs || '0.0')
-        .split('.')
-        .map((n) => parseInt(n, 10) || 0);
-      return {
-        id: bw.playerId,
-        name: bw.playerName,
-        balls: bwW * 6 + bwB,
-        maidens: bw.maidens,
-        runs: bw.runsConceded,
-        wickets: bw.wicketsTaken,
-      };
-    }),
-    fallOfWickets: (sc.fallOfWickets || []).map((f) => ({
-      wicketNumber: f.wicketNumber,
-      score: f.score,
-      over: f.over,
-      batsmanName: f.dismissedPlayerName,
-    })),
-  };
-}
-
 export default function MatchDetails() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -116,6 +66,7 @@ export default function MatchDetails() {
   const [team1Detail, setTeam1Detail] = useState(null);
   const [team2Detail, setTeam2Detail] = useState(null);
   const [selectedXiIds, setSelectedXiIds] = useState([]);
+  const [selectedSubIds, setSelectedSubIds] = useState([]);
   const [captainPlayerId, setCaptainPlayerId] = useState('');
   const [keeperPlayerId, setKeeperPlayerId] = useState('');
   const [xiTeamId, setXiTeamId] = useState('');
@@ -342,21 +293,61 @@ export default function MatchDetails() {
                 <Download size={16} /> Scorecard CSV
               </button>
             )}
-            {(isAdmin || isCaptainOf(match.team1Id) || isCaptainOf(match.team2Id)) &&
-              match.status !== 'COMPLETED' && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    setRescheduleDate(match.matchDate || '');
-                    setRescheduleTime(match.matchTime || '');
-                    setRescheduleVenue(match.venue || '');
-                    setRescheduleOpen(true);
-                  }}
-                >
-                  <Calendar size={16} /> Reschedule
-                </button>
+            {canManageScoring &&
+              match.status !== 'COMPLETED' &&
+              match.status !== 'ABANDONED' && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setRescheduleDate(match.matchDate || '');
+                      setRescheduleTime(match.matchTime || '');
+                      setRescheduleVenue(match.venue || '');
+                      setRescheduleOpen(true);
+                    }}
+                  >
+                    <Calendar size={16} /> Reschedule
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={async () => {
+                      if (!window.confirm('Mark this match as Abandoned? This cannot be undone.')) return;
+                      try {
+                        const updated = await updateMatchStatusApi(
+                          match.id,
+                          'ABANDONED',
+                          isAdmin ? 'Abandoned by administrator' : 'Abandoned by match organizer'
+                        );
+                        setMatch(updated);
+                        setSquadFeedback({ type: 'success', message: 'Match marked as Abandoned.' });
+                      } catch (err) {
+                        setSquadFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to update match status.' });
+                      }
+                    }}
+                  >
+                    Abandon Match
+                  </button>
+                </>
               )}
+            {canManageScoring && (match.status === 'UPCOMING' || match.status === 'ABANDONED') && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={async () => {
+                  if (!window.confirm('Delete this fixture permanently?')) return;
+                  try {
+                    await deleteMatchApi(match.id);
+                    navigate('/matches', { replace: true });
+                  } catch (err) {
+                    setSquadFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to delete match.' });
+                  }
+                }}
+              >
+                Delete Fixture
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary"
@@ -591,6 +582,7 @@ export default function MatchDetails() {
                             <div className="request-row__actions">
                               {p.captain && <span className="dash-badge">C</span>}
                               {p.wicketkeeper && <span className="dash-badge dash-badge--neutral">WK</span>}
+                              {p.substitute && <span className="dash-badge dash-badge--neutral">SUB</span>}
                             </div>
                           </div>
                         ))}
@@ -601,24 +593,24 @@ export default function MatchDetails() {
               </div>
             </section>
 
-            {match.status === 'UPCOMING' && (isCaptainOf(team1Detail) || isCaptainOf(team2Detail)) && (
+            {match.status === 'UPCOMING' && (isAdmin || isCaptainOf(team1Detail) || isCaptainOf(team2Detail)) && (
               <section className="dash-panel">
-                <h2 className="dash-panel__title">Captain: Select Playing XI (11 Players)</h2>
+                <h2 className="dash-panel__title">Select Playing XI (11 Players) &amp; Substitutes</h2>
                 <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-                  {isCaptainOf(team1Detail) && (
+                  {(isAdmin || isCaptainOf(team1Detail)) && (
                     <button
                       type="button"
                       className={`btn btn-sm ${xiTeamId === String(match.team1Id) ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => { setXiTeamId(String(match.team1Id)); setSelectedXiIds([]); }}
+                      onClick={() => { setXiTeamId(String(match.team1Id)); setSelectedXiIds([]); setSelectedSubIds([]); }}
                     >
                       <Shield size={14} /> {match.team1Name}
                     </button>
                   )}
-                  {isCaptainOf(team2Detail) && (
+                  {(isAdmin || isCaptainOf(team2Detail)) && (
                     <button
                       type="button"
                       className={`btn btn-sm ${xiTeamId === String(match.team2Id) ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => { setXiTeamId(String(match.team2Id)); setSelectedXiIds([]); }}
+                      onClick={() => { setXiTeamId(String(match.team2Id)); setSelectedXiIds([]); setSelectedSubIds([]); }}
                     >
                       <Shield size={14} /> {match.team2Name}
                     </button>
@@ -635,30 +627,52 @@ export default function MatchDetails() {
                       <div className="request-list" style={{ marginBottom: '0.75rem' }}>
                         {roster.map((p) => {
                           const checked = selectedXiIds.includes(p.id);
+                          const isSub = selectedSubIds.includes(p.id);
                           return (
                             <label key={p.id} className="request-row" style={{ cursor: 'pointer' }}>
                               <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  onChange={() =>
+                                  onChange={() => {
+                                    setSelectedSubIds((subs) => subs.filter((x) => x !== p.id));
                                     setSelectedXiIds((prev) =>
                                       prev.includes(p.id)
                                         ? prev.filter((x) => x !== p.id)
                                         : prev.length < 11
                                           ? [...prev, p.id]
                                           : prev
-                                    )
-                                  }
+                                    );
+                                  }}
                                 />
                                 <span>{p.fullName} ({p.playingRole})</span>
                               </span>
-                              {checked && (
-                                <span style={{ display: 'flex', gap: '0.5rem' }}>
-                                  <button type="button" className={`btn btn-sm ${captainPlayerId === String(p.id) ? 'btn-primary' : 'btn-ghost'}`} onClick={(e) => { e.preventDefault(); setCaptainPlayerId(String(p.id)); }}>C</button>
-                                  <button type="button" className={`btn btn-sm ${keeperPlayerId === String(p.id) ? 'btn-primary' : 'btn-ghost'}`} onClick={(e) => { e.preventDefault(); setKeeperPlayerId(String(p.id)); }}>WK</button>
-                                </span>
-                              )}
+                              <span style={{ display: 'flex', gap: '0.5rem' }}>
+                                {checked && (
+                                  <>
+                                    <button type="button" className={`btn btn-sm ${captainPlayerId === String(p.id) ? 'btn-primary' : 'btn-ghost'}`} onClick={(e) => { e.preventDefault(); setCaptainPlayerId(String(p.id)); }}>C</button>
+                                    <button type="button" className={`btn btn-sm ${keeperPlayerId === String(p.id) ? 'btn-primary' : 'btn-ghost'}`} onClick={(e) => { e.preventDefault(); setKeeperPlayerId(String(p.id)); }}>WK</button>
+                                  </>
+                                )}
+                                {!checked && (
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${isSub ? 'btn-secondary' : 'btn-ghost'}`}
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setSelectedSubIds((subs) =>
+                                        subs.includes(p.id)
+                                          ? subs.filter((x) => x !== p.id)
+                                          : subs.length < 4
+                                            ? [...subs, p.id]
+                                            : subs
+                                      );
+                                    }}
+                                  >
+                                    {isSub ? 'Sub ✓' : '+ Sub'}
+                                  </button>
+                                )}
+                              </span>
                             </label>
                           );
                         })}
@@ -671,12 +685,22 @@ export default function MatchDetails() {
                           try {
                             await setPlayingXiApi(id, {
                               teamId: Number(xiTeamId),
-                              players: selectedXiIds.map((pid, idx) => ({
-                                playerId: pid,
-                                battingOrder: idx + 1,
-                                captain: String(pid) === captainPlayerId,
-                                wicketkeeper: String(pid) === keeperPlayerId,
-                              })),
+                              players: [
+                                ...selectedXiIds.map((pid, idx) => ({
+                                  playerId: pid,
+                                  battingOrder: idx + 1,
+                                  captain: String(pid) === captainPlayerId,
+                                  wicketkeeper: String(pid) === keeperPlayerId,
+                                  substitute: false,
+                                })),
+                                ...selectedSubIds.map((pid, idx) => ({
+                                  playerId: pid,
+                                  battingOrder: 12 + idx,
+                                  captain: false,
+                                  wicketkeeper: false,
+                                  substitute: true,
+                                })),
+                              ],
                             });
                             const refreshed = await fetchPlayingXiApi(id);
                             setPlayingXi(refreshed);
@@ -728,9 +752,10 @@ export default function MatchDetails() {
 
         {activeTab === 'commentary' && (
           <Commentary
-            deliveries={(liveScore?.recentDeliveries || []).map((d) => ({
+            commentary={(liveScore?.recentDeliveries || []).map((d) => ({
               id: d.id,
-              overLabel: `${d.overNumber}.${d.ballNumber}`,
+              over: `${d.overNumber}.${d.ballNumber}`,
+              badge: d.wicket ? 'W' : String((d.runsScored ?? 0) + (d.extraRuns ?? 0)),
               text:
                 d.commentary ||
                 `${d.bowlerName || 'Bowler'} to ${d.strikerName || 'Batter'}: ${d.runsScored ?? 0} run(s)`,
@@ -783,7 +808,7 @@ export default function MatchDetails() {
       </div>
 
       <Modal
-        open={rescheduleOpen}
+        isOpen={rescheduleOpen}
         onClose={() => setRescheduleOpen(false)}
         title="Reschedule Match"
       >

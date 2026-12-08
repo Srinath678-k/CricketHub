@@ -1,14 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Settings } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import {
-  fetchNotificationsApi,
-  fetchUnreadCountApi,
-  markAllNotificationsReadApi,
-  markNotificationReadApi,
-} from '../services/api/notificationsApi';
-import { subscribeToUserNotifications } from '../services/liveSocketService';
+import { useNotifications } from '../context/NotificationContext';
 import '../styles/notifications.css';
 
 function resolveNotificationTarget(item) {
@@ -21,61 +15,10 @@ function resolveNotificationTarget(item) {
 
 export default function NotificationBell() {
   const { isAuthenticated } = useAuth();
+  const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const containerRef = useRef(null);
   const navigate = useNavigate();
-
-  const loadNotifications = useCallback(async () => {
-    if (!isAuthenticated) {
-      setNotifications([]);
-      setUnreadCount(0);
-      return;
-    }
-    try {
-      const [list, count] = await Promise.all([
-        fetchNotificationsApi(),
-        fetchUnreadCountApi(),
-      ]);
-      setNotifications(Array.isArray(list) ? list : []);
-      setUnreadCount(typeof count === 'number' ? count : 0);
-    } catch {
-      // Keep current state on transient network error
-    }
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return undefined;
-    const unsubscribe = subscribeToUserNotifications(
-      (incoming) => {
-        if (!incoming?.id) return;
-        setNotifications((prev) => {
-          if (prev.some((n) => n.id === incoming.id)) return prev;
-          return [incoming, ...prev];
-        });
-        if (!incoming.read) {
-          setUnreadCount((prev) => prev + 1);
-        }
-      },
-      (status) => {
-        if (status === 'connected') {
-          loadNotifications();
-        }
-      }
-    );
-    return () => unsubscribe();
-  }, [isAuthenticated, loadNotifications]);
-
-  useEffect(() => {
-    const handleRefresh = () => loadNotifications();
-    window.addEventListener('crickethub:notifications-updated', handleRefresh);
-    return () => window.removeEventListener('crickethub:notifications-updated', handleRefresh);
-  }, [loadNotifications]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -90,11 +33,7 @@ export default function NotificationBell() {
   const handleItemClick = async (item) => {
     if (!item.read) {
       try {
-        await markNotificationReadApi(item.id);
-        setNotifications((prev) =>
-          prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-        );
-        setUnreadCount((prev) => Math.max(0, prev - 1));
+        await markRead(item.id);
       } catch {
         // Ignore read error on navigation
       }
@@ -105,10 +44,7 @@ export default function NotificationBell() {
 
   const handleMarkAllRead = async () => {
     try {
-      await markAllNotificationsReadApi();
-      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      setUnreadCount(0);
-      window.dispatchEvent(new CustomEvent('crickethub:notifications-updated'));
+      await markAllRead();
     } catch {
       // Ignore transient error
     }

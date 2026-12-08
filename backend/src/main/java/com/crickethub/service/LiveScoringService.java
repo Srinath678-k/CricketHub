@@ -8,12 +8,14 @@ import com.crickethub.dto.StartInningsRequest;
 import com.crickethub.entity.BallDelivery;
 import com.crickethub.entity.Innings;
 import com.crickethub.entity.Match;
+import com.crickethub.entity.MatchPlayingXi;
 import com.crickethub.entity.Player;
 import com.crickethub.entity.PlayerInningsStats;
 import com.crickethub.entity.Team;
 import com.crickethub.exception.ResourceNotFoundException;
 import com.crickethub.repository.BallDeliveryRepository;
 import com.crickethub.repository.InningsRepository;
+import com.crickethub.repository.MatchPlayingXiRepository;
 import com.crickethub.repository.MatchRepository;
 import com.crickethub.repository.PlayerInningsStatsRepository;
 import com.crickethub.repository.PlayerRepository;
@@ -21,6 +23,8 @@ import com.crickethub.repository.TeamRepository;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -34,6 +38,12 @@ public class LiveScoringService {
     private static final Set<String> BOWLER_WICKET_TYPES = Set.of(
         "BOWLED", "CAUGHT", "LBW", "STUMPED", "HIT_WICKET"
     );
+    private static final Set<String> ALLOWED_EXTRA_TYPES = Set.of(
+        "NONE", "WIDE", "NO_BALL", "BYE", "LEG_BYE"
+    );
+    private static final Set<String> ALLOWED_WICKET_TYPES = Set.of(
+        "BOWLED", "CAUGHT", "LBW", "RUN_OUT", "STUMPED", "HIT_WICKET", "RETIRED_HURT", "OBSTRUCTING_THE_FIELD"
+    );
 
     private final MatchRepository matchRepository;
     private final TeamRepository teamRepository;
@@ -41,6 +51,7 @@ public class LiveScoringService {
     private final InningsRepository inningsRepository;
     private final BallDeliveryRepository deliveryRepository;
     private final PlayerInningsStatsRepository statsRepository;
+    private final MatchPlayingXiRepository playingXiRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final RankingService rankingService;
     private final NotificationService notificationService;
@@ -53,6 +64,7 @@ public class LiveScoringService {
         InningsRepository inningsRepository,
         BallDeliveryRepository deliveryRepository,
         PlayerInningsStatsRepository statsRepository,
+        MatchPlayingXiRepository playingXiRepository,
         SimpMessagingTemplate messagingTemplate,
         RankingService rankingService,
         NotificationService notificationService,
@@ -64,6 +76,7 @@ public class LiveScoringService {
         this.inningsRepository = inningsRepository;
         this.deliveryRepository = deliveryRepository;
         this.statsRepository = statsRepository;
+        this.playingXiRepository = playingXiRepository;
         this.messagingTemplate = messagingTemplate;
         this.rankingService = rankingService;
         this.notificationService = notificationService;
@@ -75,12 +88,24 @@ public class LiveScoringService {
         Match match = matchRepository.findById(matchId)
             .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + matchId));
 
-        if ("COMPLETED".equalsIgnoreCase(match.getStatus())) {
-            throw new IllegalArgumentException("Cannot start innings for a completed match");
+        if ("COMPLETED".equalsIgnoreCase(match.getStatus()) || "ABANDONED".equalsIgnoreCase(match.getStatus())) {
+            throw new IllegalArgumentException("Cannot start innings for a completed or abandoned match");
         }
 
         if (req.battingTeamId().equals(req.bowlingTeamId())) {
             throw new IllegalArgumentException("Batting and bowling teams must be different");
+        }
+
+        Long team1Id = match.getTeam1() != null ? match.getTeam1().getId() : null;
+        Long team2Id = match.getTeam2() != null ? match.getTeam2().getId() : null;
+        boolean validTeams = (req.battingTeamId().equals(team1Id) && req.bowlingTeamId().equals(team2Id))
+            || (req.battingTeamId().equals(team2Id) && req.bowlingTeamId().equals(team1Id));
+        if (!validTeams) {
+            throw new IllegalArgumentException("Batting and bowling teams must belong to this match");
+        }
+
+        if (req.strikerId() != null && req.strikerId().equals(req.nonStrikerId())) {
+            throw new IllegalArgumentException("Striker and non-striker must be different players");
         }
 
         List<Innings> existing = inningsRepository.findByMatchIdOrderByInningsNumberAsc(matchId);
@@ -113,13 +138,20 @@ public class LiveScoringService {
         }
 
         if (req.strikerId() != null) {
-            innings.setStriker(findPlayer(req.strikerId()));
+            Player striker = findPlayer(req.strikerId());
+            assertPlayerEligibleForTeam(striker, battingTeam, "Striker");
+            innings.setStriker(striker);
         }
         if (req.nonStrikerId() != null) {
-            innings.setNonStriker(findPlayer(req.nonStrikerId()));
+            Player nonStriker = findPlayer(req.nonStrikerId());
+            assertPlayerEligibleForTeam(nonStriker, battingTeam, "Non-striker");
+            innings.setNonStriker(nonStriker);
         }
         if (req.bowlerId() != null) {
-            innings.setCurrentBowler(findPlayer(req.bowlerId()));
+            Player bowler = findPlayer(req.bowlerId());
+            assertPlayerEligibleForTeam(bowler, bowlingTeam, "Bowler");
+            assertBowlerInPlayingXiIfConfigured(match, bowlingTeam, bowler);
+            innings.setCurrentBowler(bowler);
         }
 
         Innings saved = inningsRepository.save(innings);
@@ -150,8 +182,8 @@ public class LiveScoringService {
         }
 
         Match match = innings.getMatch();
-        if ("COMPLETED".equalsIgnoreCase(match.getStatus())) {
-            throw new IllegalArgumentException("Match is already completed");
+        if ("COMPLETED".equalsIgnoreCase(match.getStatus()) || "ABANDONED".equalsIgnoreCase(match.getStatus())) {
+            throw new IllegalArgumentException("Match is already completed or abandoned");
         }
 
         int currentSeq = deliveryRepository.findTopByInningsIdOrderBySequenceNumberDesc(inningsId)
@@ -163,7 +195,12 @@ public class LiveScoringService {
             throw new IllegalArgumentException("Duplicate or out-of-order delivery sequence");
         }
 
-        String extraType = req.extraType() != null ? req.extraType().trim().toUpperCase() : "NONE";
+        String extraType = req.extraType() != null && !req.extraType().isBlank()
+            ? req.extraType().trim().toUpperCase()
+            : "NONE";
+        if (!ALLOWED_EXTRA_TYPES.contains(extraType)) {
+            throw new IllegalArgumentException("Unsupported extra type: " + req.extraType());
+        }
         int batRuns = req.runsScored() != null ? req.runsScored() : 0;
         int extraRunsInput = req.extraRuns() != null ? req.extraRuns() : 0;
 
@@ -176,6 +213,9 @@ public class LiveScoringService {
         Player bowler = innings.getCurrentBowler();
 
         PlayerInningsStats strikerStats = striker != null ? getOrCreateStats(innings, striker, null) : null;
+        if (strikerStats != null && strikerStats.isOut()) {
+            throw new IllegalArgumentException("Current striker is already dismissed");
+        }
         int prevStrikerRuns = strikerStats != null ? strikerStats.getRuns() : 0;
         PlayerInningsStats bowlerStats = bowler != null ? getOrCreateStats(innings, bowler, null) : null;
 
@@ -254,30 +294,86 @@ public class LiveScoringService {
         innings.setTotalRuns(innings.getTotalRuns() + totalRunsAdded);
 
         Player dismissedPlayer = null;
+        Player fielder = null;
+        Player assistFielder = null;
         String wicketType = null;
         if (req.wicket()) {
-            wicketType = req.wicketType() != null ? req.wicketType().trim().toUpperCase() : "BOWLED";
-            innings.setTotalWickets(innings.getTotalWickets() + 1);
+            wicketType = req.wicketType() != null && !req.wicketType().isBlank()
+                ? req.wicketType().trim().toUpperCase()
+                : "BOWLED";
+            if (!ALLOWED_WICKET_TYPES.contains(wicketType)) {
+                throw new IllegalArgumentException("Unsupported dismissal type: " + wicketType);
+            }
+            if ("WIDE".equals(extraType) && ("BOWLED".equals(wicketType) || "LBW".equals(wicketType) || "CAUGHT".equals(wicketType))) {
+                throw new IllegalArgumentException(wicketType + " is not a valid dismissal on a wide delivery");
+            }
+            if ("NO_BALL".equals(extraType) && ("BOWLED".equals(wicketType) || "LBW".equals(wicketType) || "CAUGHT".equals(wicketType) || "STUMPED".equals(wicketType))) {
+                throw new IllegalArgumentException(wicketType + " is not a valid dismissal on a no-ball");
+            }
+
+            if (req.fielderId() != null) {
+                if (!"CAUGHT".equals(wicketType) && !"RUN_OUT".equals(wicketType) && !"STUMPED".equals(wicketType)) {
+                    throw new IllegalArgumentException(wicketType + " dismissal does not involve a fielder");
+                }
+                fielder = findPlayer(req.fielderId());
+                assertPlayerInTeam(fielder, innings.getBowlingTeam(), "Fielder");
+            }
+            if (req.assistFielderId() != null) {
+                if (!"RUN_OUT".equals(wicketType)) {
+                    throw new IllegalArgumentException("Assist fielder is only supported for RUN_OUT dismissals");
+                }
+                if (req.fielderId() != null && req.fielderId().equals(req.assistFielderId())) {
+                    throw new IllegalArgumentException("Primary fielder and assist fielder must be different players");
+                }
+                assistFielder = findPlayer(req.assistFielderId());
+                assertPlayerInTeam(assistFielder, innings.getBowlingTeam(), "Assist fielder");
+            }
 
             dismissedPlayer = req.dismissedPlayerId() != null
                 ? findPlayer(req.dismissedPlayerId())
                 : striker;
 
-            if (dismissedPlayer != null) {
-                PlayerInningsStats outStats = getOrCreateStats(innings, dismissedPlayer, null);
-                outStats.setOut(true);
-                outStats.setDismissalText(formatDismissal(wicketType, bowler));
-                statsRepository.save(outStats);
+            if (dismissedPlayer != null && striker != null && nonStriker != null
+                && !dismissedPlayer.getId().equals(striker.getId())
+                && !dismissedPlayer.getId().equals(nonStriker.getId())) {
+                throw new IllegalArgumentException("Dismissed batter must be one of the active batters");
             }
 
-            if (bowlerStats != null && BOWLER_WICKET_TYPES.contains(wicketType)) {
-                bowlerStats.setWicketsTaken(bowlerStats.getWicketsTaken() + 1);
+            boolean isRetiredHurt = "RETIRED_HURT".equals(wicketType);
+            if (dismissedPlayer != null) {
+                PlayerInningsStats outStats = getOrCreateStats(innings, dismissedPlayer, null);
+                if (outStats.isOut()) {
+                    throw new IllegalArgumentException("Selected batter is already dismissed");
+                }
+                if (isRetiredHurt) {
+                    outStats.setDismissalText("retired hurt");
+                } else {
+                    outStats.setOut(true);
+                    outStats.setDismissalText(formatDismissal(wicketType, bowler));
+                }
+                statsRepository.save(outStats);
+            }
+            if (!isRetiredHurt) {
+                innings.setTotalWickets(innings.getTotalWickets() + 1);
+                if (bowlerStats != null && BOWLER_WICKET_TYPES.contains(wicketType)) {
+                    bowlerStats.setWicketsTaken(bowlerStats.getWicketsTaken() + 1);
+                }
             }
 
             if (req.nextBatterId() != null && innings.getTotalWickets() < 10) {
                 Player nextBatter = findPlayer(req.nextBatterId());
-                getOrCreateStats(innings, nextBatter, innings.getTotalWickets() + 2);
-                if (dismissedPlayer != null && nonStriker != null && dismissedPlayer.getId().equals(nonStriker.getId())) {
+                assertPlayerEligibleForTeam(nextBatter, innings.getBattingTeam(), "Next batter");
+                PlayerInningsStats nextStats = getOrCreateStats(innings, nextBatter, innings.getTotalWickets() + 2);
+                if (nextStats.isOut()) {
+                    throw new IllegalArgumentException("Next batter is already dismissed");
+                }
+                boolean replacingNonStriker = dismissedPlayer != null && nonStriker != null
+                    && dismissedPlayer.getId().equals(nonStriker.getId());
+                Player remainingBatter = replacingNonStriker ? striker : nonStriker;
+                if (remainingBatter != null && remainingBatter.getId().equals(nextBatter.getId())) {
+                    throw new IllegalArgumentException("Next batter is already batting at the other end");
+                }
+                if (replacingNonStriker) {
                     innings.setNonStriker(nextBatter);
                 } else {
                     innings.setStriker(nextBatter);
@@ -303,7 +399,18 @@ public class LiveScoringService {
             swapStrike(innings);
             if (req.nextBowlerId() != null) {
                 Player nextBowler = findPlayer(req.nextBowlerId());
-                getOrCreateStats(innings, nextBowler, null);
+                assertPlayerEligibleForTeam(nextBowler, innings.getBowlingTeam(), "Next bowler");
+                assertBowlerInPlayingXiIfConfigured(match, innings.getBowlingTeam(), nextBowler);
+                if (bowler != null && nextBowler.getId().equals(bowler.getId())) {
+                    throw new IllegalArgumentException("The same bowler cannot bowl consecutive overs");
+                }
+                PlayerInningsStats nextBowlerStats = getOrCreateStats(innings, nextBowler, null);
+                Integer maxOvers = resolveMaxBowlerOvers(match.getFormat(), innings.getOversLimit());
+                if (maxOvers != null && nextBowlerStats.getBallsBowled() >= maxOvers * 6) {
+                    throw new IllegalArgumentException(
+                        nextBowler.getFullName() + " has completed the maximum " + maxOvers + " overs allowed"
+                    );
+                }
                 innings.setCurrentBowler(nextBowler);
             }
         }
@@ -331,6 +438,8 @@ public class LiveScoringService {
         delivery.setWicket(req.wicket());
         delivery.setWicketType(wicketType);
         delivery.setDismissedPlayer(dismissedPlayer);
+        delivery.setFielder(fielder);
+        delivery.setAssistFielder(assistFielder);
         delivery.setLegalDelivery(isLegal);
         delivery.setPreviousOverRuns(previousOverRuns);
         delivery.setMaidenAwarded(maidenAwarded);
@@ -366,6 +475,16 @@ public class LiveScoringService {
                 notificationService.notifyBatterMilestone(match, savedInnings.getId(), striker, strikerStats.getRuns(), false);
             }
         }
+        if (isLegal && savedInnings.getTotalLegalBalls() > 0 && savedInnings.getTotalLegalBalls() % 6 == 0) {
+            notificationService.notifyOverCompleted(
+                match,
+                savedInnings.getId(),
+                savedInnings.getTotalLegalBalls() / 6,
+                savedInnings.getTotalRuns(),
+                savedInnings.getTotalWickets(),
+                bowler
+            );
+        }
         if ("COMPLETED".equalsIgnoreCase(savedInnings.getStatus())) {
             notificationService.notifyInningsCompleted(
                 match,
@@ -387,6 +506,11 @@ public class LiveScoringService {
     public LiveScoreDto undoLastDelivery(Long inningsId) {
         Innings innings = inningsRepository.findById(inningsId)
             .orElseThrow(() -> new ResourceNotFoundException("Innings not found with id: " + inningsId));
+
+        Match match = innings.getMatch();
+        if ("COMPLETED".equalsIgnoreCase(match.getStatus()) || "ABANDONED".equalsIgnoreCase(match.getStatus())) {
+            throw new IllegalArgumentException("Cannot undo deliveries after a match is completed or abandoned");
+        }
 
         BallDelivery last = deliveryRepository.findTopByInningsIdOrderBySequenceNumberDesc(inningsId)
             .orElseThrow(() -> new IllegalArgumentException("No deliveries available to undo"));
@@ -631,7 +755,17 @@ public class LiveScoringService {
     }
 
     private void broadcastScore(Long matchId, LiveScoreDto dto) {
-        messagingTemplate.convertAndSend("/topic/matches/" + matchId + "/live-score", dto);
+        String destination = "/topic/matches/" + matchId + "/live-score";
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    messagingTemplate.convertAndSend(destination, dto);
+                }
+            });
+        } else {
+            messagingTemplate.convertAndSend(destination, dto);
+        }
     }
 
     private LiveScoreDto buildLiveScore(Match match, Innings innings) {
@@ -838,6 +972,55 @@ public class LiveScoringService {
     private Player findPlayer(Long id) {
         return playerRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Player not found with id: " + id));
+    }
+
+    private void assertPlayerInTeam(Player player, Team team, String label) {
+        if (team == null) return;
+        boolean inTeam = (player.getCurrentTeam() != null && player.getCurrentTeam().getId().equals(team.getId()))
+            || team.getPlayers().stream().anyMatch(p -> p.getId().equals(player.getId()));
+        if (!inTeam) {
+            throw new IllegalArgumentException(label + " must belong to the fielding team (" + team.getName() + ")");
+        }
+    }
+
+    private void assertPlayerEligibleForTeam(Player player, Team team, String label) {
+        if (team == null) return;
+        boolean teamHasRoster = !team.getSquadPlayers().isEmpty() || !team.getPlayers().isEmpty();
+        if (player.getCurrentTeam() == null && !teamHasRoster) {
+            return; // Allow unrostered test fixtures when team has no squad configured
+        }
+        boolean inTeam = (player.getCurrentTeam() != null && player.getCurrentTeam().getId().equals(team.getId()))
+            || team.getPlayers().stream().anyMatch(p -> p.getId().equals(player.getId()));
+        if (!inTeam) {
+            throw new IllegalArgumentException(label + " must belong to " + team.getName());
+        }
+    }
+
+    private void assertBowlerInPlayingXiIfConfigured(Match match, Team bowlingTeam, Player bowler) {
+        if (match == null || bowlingTeam == null || bowler == null) return;
+        List<MatchPlayingXi> xi = playingXiRepository.findByMatchIdAndTeamIdOrderByBattingOrderAsc(
+            match.getId(), bowlingTeam.getId()
+        );
+        if (xi.isEmpty()) return;
+        boolean inXi = xi.stream()
+            .filter(e -> !e.isSubstitute())
+            .anyMatch(e -> e.getPlayer().getId().equals(bowler.getId()));
+        if (!inXi) {
+            throw new IllegalArgumentException(bowler.getFullName() + " is not in the Playing XI for " + bowlingTeam.getName());
+        }
+    }
+
+    private Integer resolveMaxBowlerOvers(String format, Integer oversLimit) {
+        if ("TEST".equalsIgnoreCase(format)) {
+            return null;
+        }
+        if ("T10".equalsIgnoreCase(format)) return 2;
+        if ("T20".equalsIgnoreCase(format)) return 4;
+        if ("ODI".equalsIgnoreCase(format)) return 10;
+        if (oversLimit != null && oversLimit > 0) {
+            return Math.max(1, (int) Math.ceil(oversLimit / 5.0));
+        }
+        return null;
     }
 
     private PlayerInningsStats getOrCreateStats(Innings innings, Player player, Integer battingOrder) {

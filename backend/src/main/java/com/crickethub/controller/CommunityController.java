@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -69,6 +70,17 @@ public class CommunityController {
             .body(ApiResponse.ok("Comment added", communityService.addComment(id, request, authentication)));
     }
 
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<CommunityPostDto>> updatePost(
+        Authentication authentication,
+        @PathVariable Long id,
+        @Valid @RequestBody CommunityPostDto.UpdatePostRequest request
+    ) {
+        return ResponseEntity.ok(
+            ApiResponse.ok("Post updated", communityService.updatePost(id, request, authentication))
+        );
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deletePost(
         Authentication authentication,
@@ -76,5 +88,16 @@ public class CommunityController {
     ) {
         communityService.deletePost(id, authentication);
         return ResponseEntity.ok(ApiResponse.ok("Post deleted", null));
+    }
+
+    @DeleteMapping("/{postId}/comments/{commentId}")
+    public ResponseEntity<ApiResponse<CommunityPostDto>> deleteComment(
+        Authentication authentication,
+        @PathVariable Long postId,
+        @PathVariable Long commentId
+    ) {
+        return ResponseEntity.ok(
+            ApiResponse.ok("Comment deleted", communityService.deleteComment(postId, commentId, authentication))
+        );
     }
 }

@@ -78,7 +78,7 @@ class CricketManagementCrudTests {
         mockMvc.perform(post("/api/teams")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
-            .andExpect(status().isCreated());
+            .andExpect(status().isForbidden());
     }
 
     @Test

@@ -5,15 +5,18 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import jakarta.validation.constraints.NotBlank;
 
 @Entity
 @Table(
     name = "notifications",
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_notifications_user_event", columnNames = {"user_id", "event_key"})
+    },
     indexes = {
         @jakarta.persistence.Index(name = "idx_notif_user_created", columnList = "user_id, created_at"),
-        @jakarta.persistence.Index(name = "idx_notif_user_read", columnList = "user_id, is_read"),
-        @jakarta.persistence.Index(name = "idx_notif_user_event", columnList = "user_id, event_key")
+        @jakarta.persistence.Index(name = "idx_notif_user_read", columnList = "user_id, is_read")
     }
 )
 public class Notification extends BaseEntity {

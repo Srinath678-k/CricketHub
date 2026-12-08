@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.Index;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Email;
@@ -14,7 +15,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "users")
+@Table(
+    name = "users",
+    indexes = {
+        @Index(name = "idx_user_active", columnList = "is_active"),
+        @Index(name = "idx_user_created_at", columnList = "created_at")
+    }
+)
 public class User extends BaseEntity {
 
     @NotBlank(message = "Full name is required")
@@ -37,6 +44,9 @@ public class User extends BaseEntity {
 
     @Column(name = "phone_verified")
     private Boolean phoneVerified = false;
+
+    @Column(name = "email_verified")
+    private Boolean emailVerified = false;
 
     @Column(name = "terms_accepted_at")
     private Instant termsAcceptedAt;
@@ -117,6 +127,14 @@ public class User extends BaseEntity {
 
     public void setPhoneVerified(boolean phoneVerified) {
         this.phoneVerified = phoneVerified;
+    }
+
+    public boolean isEmailVerified() {
+        return Boolean.TRUE.equals(emailVerified);
+    }
+
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
     }
 
     public Instant getTermsAcceptedAt() {

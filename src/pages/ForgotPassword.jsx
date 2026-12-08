@@ -11,12 +11,14 @@ import {
   validateMobileInput,
 } from '../components/MobileOtpInputs';
 import { useAuth } from '../context/AuthContext';
+import { forgotPasswordApi } from '../services/api/authApi';
 import { validateEmail } from '../utils/validation';
 
 export default function ForgotPassword() {
   const { requestMigrationOtp, verifyMigrationOtp } = useAuth();
   const navigate = useNavigate();
 
+  const [mode, setMode] = useState('email'); // 'email' | 'migrate'
   const [step, setStep] = useState('credentials'); // 'credentials' | 'otp'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -31,6 +33,35 @@ export default function ForgotPassword() {
   const [apiError, setApiError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleRequestPasswordReset = async (event) => {
+    event.preventDefault();
+    const emailError = validateEmail(email);
+    setErrors({ email: emailError });
+    if (emailError) {
+      setApiError('');
+      return;
+    }
+
+    setApiError('');
+    setInfoMessage('');
+    setIsSubmitting(true);
+    try {
+      const res = await forgotPasswordApi(email.trim());
+      const payload = res?.data || {};
+      setInfoMessage(
+        payload.message ||
+          res?.message ||
+          'If an account exists for that email, a password reset link has been sent.'
+      );
+    } catch (error) {
+      setApiError(
+        error?.response?.data?.message || 'Unable to process password reset request.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleRequestMigrationOtp = async (event) => {
     if (event) event.preventDefault();
@@ -127,7 +158,69 @@ export default function ForgotPassword() {
         </div>
       )}
 
-      {step === 'credentials' ? (
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }} role="tablist" aria-label="Recovery mode">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'email'}
+          className={`btn btn-sm ${mode === 'email' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ flex: 1 }}
+          onClick={() => {
+            setMode('email');
+            setErrors({});
+            setApiError('');
+            setInfoMessage('');
+          }}
+        >
+          Reset via Email
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'migrate'}
+          className={`btn btn-sm ${mode === 'migrate' ? 'btn-primary' : 'btn-ghost'}`}
+          style={{ flex: 1 }}
+          onClick={() => {
+            setMode('migrate');
+            setErrors({});
+            setApiError('');
+            setInfoMessage('');
+          }}
+        >
+          Link Mobile OTP
+        </button>
+      </div>
+
+      {mode === 'email' ? (
+        <form className="auth-form" onSubmit={handleRequestPasswordReset} noValidate>
+          <FormInput
+            id="forgot-email"
+            name="email"
+            type="email"
+            label="Account Email"
+            placeholder="you@crickethub.com"
+            autoComplete="email"
+            icon={Mail}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+              setApiError('');
+            }}
+            error={errors.email}
+            required
+          />
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-lg auth-submit"
+            disabled={isSubmitting}
+          >
+            <Send size={17} />
+            {isSubmitting ? 'Sending Reset Link...' : 'Send Password Reset Email'}
+          </button>
+        </form>
+      ) : step === 'credentials' ? (
         <form className="auth-form" onSubmit={handleRequestMigrationOtp} noValidate>
           <FormInput
             id="migrate-email"

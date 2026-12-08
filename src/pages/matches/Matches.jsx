@@ -12,7 +12,11 @@ import { fetchMyPlayerProfileApi } from '../../services/api/playersApi';
 import { fetchTeams } from '../../services/api/teamsApi';
 import { fetchTournaments } from '../../services/api/tournamentsApi';
 import { fetchLiveScore } from '../../services/api/scoringApi';
-import { fetchExternalMatchesApi } from '../../services/api/externalCricketApi';
+import {
+  fetchExternalMatchesApi,
+  fetchExternalScorecardApi,
+  fetchExternalUpcomingMatchesApi,
+} from '../../services/api/externalCricketApi';
 import '../../styles/home.css';
 import '../../styles/matches.css';
 
@@ -21,11 +25,12 @@ const BASE_STATUS_TABS = [
   { id: 'LIVE', label: 'Live' },
   { id: 'UPCOMING', label: 'Upcoming' },
   { id: 'COMPLETED', label: 'Completed' },
+  { id: 'ABANDONED', label: 'Abandoned' },
   { id: 'EXTERNAL_REAL', label: 'External (REAL)' },
 ];
 
 export default function Matches() {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, isAdmin, user } = useAuth();
   const [matches, setMatches] = useState([]);
   const [myTeamId, setMyTeamId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,9 +42,14 @@ export default function Matches() {
   const [teamFilter, setTeamFilter] = useState('');
   const [tournamentFilter, setTournamentFilter] = useState('');
   const [dateFilter, setDateFilter] = useState('');
+  const [sortOption, setSortOption] = useState('matchDate:asc');
+  const [page, setPage] = useState(0);
+  const [pageMeta, setPageMeta] = useState({ totalPages: 0, totalElements: 0 });
   const [teamsPool, setTeamsPool] = useState([]);
   const [tournamentsPool, setTournamentsPool] = useState([]);
   const [externalData, setExternalData] = useState(null);
+  const [externalSubTab, setExternalSubTab] = useState('all');
+  const [selectedExternalScorecard, setSelectedExternalScorecard] = useState(null);
 
   const statusTabs = isAuthenticated
     ? [...BASE_STATUS_TABS, { id: 'MY_MATCHES', label: 'My Matches' }]
@@ -71,7 +81,9 @@ export default function Matches() {
       setError('');
       try {
         if (statusFilter === 'EXTERNAL_REAL') {
-          const ext = await fetchExternalMatchesApi();
+          const ext = externalSubTab === 'upcoming'
+            ? await fetchExternalUpcomingMatchesApi()
+            : await fetchExternalMatchesApi();
           if (active) {
             setExternalData(ext);
             setMatches([]);
@@ -80,6 +92,7 @@ export default function Matches() {
         }
         setExternalData(null);
         const isMyMatches = statusFilter === 'MY_MATCHES';
+        const [sortBy, sortDir] = sortOption.split(':');
         const paged = await fetchMatches({
           search: searchQuery.trim() || undefined,
           status: !isMyMatches && statusFilter ? statusFilter : undefined,
@@ -87,8 +100,17 @@ export default function Matches() {
           teamId: teamFilter ? Number(teamFilter) : undefined,
           tournamentId: tournamentFilter ? Number(tournamentFilter) : undefined,
           matchDate: dateFilter || undefined,
-          size: 36,
+          page,
+          size: 12,
+          sortBy,
+          sortDir,
         });
+        if (active) {
+          setPageMeta({
+            totalPages: paged?.totalPages ?? 0,
+            totalElements: paged?.totalElements ?? 0,
+          });
+        }
         const rawItems = paged?.items || [];
         const filteredRaw = isMyMatches && user
           ? rawItems.filter(
@@ -117,7 +139,9 @@ export default function Matches() {
               ? 'Live'
               : m.status === 'COMPLETED'
                 ? 'Completed'
-                : 'Upcoming',
+                : m.status === 'ABANDONED'
+                  ? 'Abandoned'
+                  : 'Upcoming',
           result: m.resultSummary,
           team1: {
             id: m.team1Id,
@@ -132,27 +156,26 @@ export default function Matches() {
             crestTheme: 'navy',
           },
         }));
-        const liveHydrated = await Promise.all(
-          items.map(async (item) => {
-            if (item.status !== 'Live') return item;
-            try {
-              const ls = await fetchLiveScore(item.id);
-              if (ls && ls.battingTeamName) {
-                return {
-                  ...item,
-                  innings: {
-                    battingTeamName: ls.battingTeamName,
-                    runs: ls.totalRuns ?? 0,
-                    wickets: ls.totalWickets ?? 0,
-                    legalBalls: ls.totalLegalBalls ?? 0,
-                  },
-                };
-              }
-            } catch {
-              // Keep card without score if innings not started
+        const uniqueLiveIds = [...new Set(items.filter((i) => i.status === 'Live').map((i) => i.id))];
+        const liveScoreMap = {};
+        if (uniqueLiveIds.length > 0) {
+          const scoreEntries = await Promise.allSettled(
+            uniqueLiveIds.map(async (matchId) => [matchId, await fetchLiveScore(matchId)])
+          );
+          scoreEntries.forEach((entry) => {
+            if (entry.status === 'fulfilled' && entry.value?.[1]?.battingTeamName) {
+              const [matchId, ls] = entry.value;
+              liveScoreMap[matchId] = {
+                battingTeamName: ls.battingTeamName,
+                runs: ls.totalRuns ?? 0,
+                wickets: ls.totalWickets ?? 0,
+                legalBalls: ls.totalLegalBalls ?? 0,
+              };
             }
-            return item;
-          })
+          });
+        }
+        const liveHydrated = items.map((item) =>
+          liveScoreMap[item.id] ? { ...item, innings: liveScoreMap[item.id] } : item
         );
         if (active) setMatches(liveHydrated);
       } catch (err) {
@@ -169,7 +192,11 @@ export default function Matches() {
       active = false;
       clearTimeout(timer);
     };
-  }, [searchQuery, statusFilter, formatFilter, teamFilter, tournamentFilter, dateFilter, myTeamId, user]);
+  }, [searchQuery, statusFilter, externalSubTab, formatFilter, teamFilter, tournamentFilter, dateFilter, sortOption, page, myTeamId, user]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [searchQuery, statusFilter, formatFilter, teamFilter, tournamentFilter, dateFilter, sortOption]);
 
   const hasActiveFilters = Boolean(
     searchQuery.trim() || statusFilter || formatFilter || teamFilter || tournamentFilter || dateFilter
@@ -261,6 +288,17 @@ export default function Matches() {
                 className="teams-filter-select"
               />
 
+              <select
+                value={sortOption}
+                onChange={(e) => setSortOption(e.target.value)}
+                aria-label="Sort matches"
+                className="teams-filter-select"
+              >
+                <option value="matchDate:asc">Date: Soonest First</option>
+                <option value="matchDate:desc">Date: Latest First</option>
+                <option value="matchTitle:asc">Title: A–Z</option>
+              </select>
+
               {hasActiveFilters && (
                 <button
                   type="button"
@@ -307,44 +345,120 @@ export default function Matches() {
           {loading ? (
             <LoadingSkeleton count={6} />
           ) : statusFilter === 'EXTERNAL_REAL' ? (
-            !externalData?.configured ? (
-              <div className="auth-alert auth-alert--info" role="note">
-                <span>
-                  {externalData?.message ||
-                    'External cricket data is not configured. Set CRICKET_API_KEY on the backend to enable REAL feeds.'}
-                </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div className="dash-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                <div>
+                  <h2 className="dash-panel__title">International &amp; External Matches</h2>
+                  <p className="team-card__summary">
+                    Provider: {externalData?.provider || 'CricketData.org'}
+                    {externalData?.fetchedAt
+                      ? ` • Cached at ${new Date(externalData.fetchedAt).toLocaleString()}`
+                      : ''}
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${externalSubTab === 'all' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setExternalSubTab('all')}
+                  >
+                    All External
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${externalSubTab === 'upcoming' ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setExternalSubTab('upcoming')}
+                  >
+                    Upcoming International
+                  </button>
+                </div>
               </div>
-            ) : externalData?.message ? (
-              <div className="auth-alert auth-alert--error" role="alert">
-                <AlertCircle size={18} className="auth-alert__icon" />
-                <span>{externalData.message}</span>
-              </div>
-            ) : (externalData?.items || []).length === 0 ? (
-              <EmptyState
-                icon={Trophy}
-                title="No external matches available"
-                reason="No external fixtures returned by the cricket data provider."
-              />
-            ) : (
-              <div className="cards-grid">
-                {externalData.items.map((em) => (
-                  <article key={em.externalId} className="ch-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                      <span className="dash-badge">REAL</span>
-                      <span className="dash-badge dash-badge--neutral">{em.matchType || 'CRICKET'}</span>
+
+              {!externalData?.configured ? (
+                <div className="auth-alert auth-alert--info" role="note">
+                  <span>
+                    {externalData?.message ||
+                      'External cricket data is not configured. Set CRICKET_API_KEY on the backend to enable REAL feeds.'}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  {externalData?.message && (
+                    <div className="auth-alert auth-alert--error" role="alert">
+                      <AlertCircle size={18} className="auth-alert__icon" />
+                      <span>{externalData.message}</span>
                     </div>
-                    <h3 style={{ fontSize: '1.05rem', marginBottom: '0.35rem' }}>{em.name}</h3>
-                    <p className="team-card__summary">{em.status}</p>
-                    <p className="team-card__summary" style={{ fontSize: '0.82rem' }}>{em.venue} &bull; {em.date}</p>
-                    {(em.scores || []).map((sc, idx) => (
-                      <p key={idx} style={{ fontSize: '0.86rem', margin: '0.2rem 0 0' }}>
-                        {sc.inning}: <strong>{sc.r}/{sc.w}</strong> ({sc.o} ov)
-                      </p>
-                    ))}
-                  </article>
-                ))}
-              </div>
-            )
+                  )}
+
+                  {(externalData?.items || []).length === 0 ? (
+                    <EmptyState
+                      icon={Trophy}
+                      title="No external matches available"
+                      reason="No external fixtures returned by the cricket data provider."
+                    />
+                  ) : (
+                    <div className="cards-grid">
+                      {externalData.items.map((em) => (
+                        <article key={em.externalId} className="ch-card">
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                            <span className="dash-badge">EXTERNAL ({em.sourceMode || 'REAL'})</span>
+                            <span className="dash-badge dash-badge--neutral">{em.matchType || 'CRICKET'}</span>
+                          </div>
+                          <h3 style={{ fontSize: '1.05rem', marginBottom: '0.35rem' }}>{em.name}</h3>
+                          <p className="team-card__summary">{em.status}</p>
+                          <p className="team-card__summary" style={{ fontSize: '0.82rem' }}>{em.venue} &bull; {em.date}</p>
+                          {(em.scores || []).map((sc, idx) => (
+                            <p key={`${em.externalId}-${sc.inning || idx}`} style={{ fontSize: '0.86rem', margin: '0.2rem 0 0' }}>
+                              {sc.inning}: <strong>{sc.r}/{sc.w}</strong> ({sc.o} ov)
+                            </p>
+                          ))}
+                          <div style={{ marginTop: '0.65rem' }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-secondary"
+                              onClick={async () => {
+                                try {
+                                  const sc = await fetchExternalScorecardApi(em.externalId);
+                                  setSelectedExternalScorecard(sc);
+                                } catch {
+                                  setSelectedExternalScorecard({ name: em.name, message: 'Unable to load external scorecard.' });
+                                }
+                              }}
+                            >
+                              External Details
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+
+                  {selectedExternalScorecard && (
+                    <div className="dash-panel">
+                      <div className="dash-panel__header">
+                        <h3 className="dash-panel__title">{selectedExternalScorecard.name || 'External Match Details'}</h3>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          onClick={() => setSelectedExternalScorecard(null)}
+                        >
+                          Close
+                        </button>
+                      </div>
+                      <p className="team-card__summary">{selectedExternalScorecard.status}</p>
+                      {selectedExternalScorecard.message && (
+                        <p className="team-card__summary">{selectedExternalScorecard.message}</p>
+                      )}
+                      {(selectedExternalScorecard.scores || []).map((sc, idx) => (
+                        <p key={idx} style={{ fontSize: '0.9rem', margin: '0.25rem 0' }}>
+                          {sc.inning}: <strong>{sc.r}/{sc.w}</strong> ({sc.o} ov)
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           ) : matches.length === 0 ? (
             <EmptyState
               icon={Trophy}
@@ -375,17 +489,45 @@ export default function Matches() {
                         setSearchQuery('');
                         setStatusFilter('');
                         setFormatFilter('');
+                        setTeamFilter('');
+                        setTournamentFilter('');
+                        setDateFilter('');
                       },
                     }
                   : undefined
               }
             />
           ) : (
-            <div className="cards-grid">
-              {matches.map((match) => (
-                <MatchCard key={match.id} match={match} />
-              ))}
-            </div>
+            <>
+              <div className="cards-grid">
+                {matches.map((match) => (
+                  <MatchCard key={match.id} match={match} />
+                ))}
+              </div>
+              {pageMeta.totalPages > 1 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={page <= 0}
+                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="team-card__summary">
+                    Page {page + 1} of {pageMeta.totalPages} ({pageMeta.totalElements} matches)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={page + 1 >= pageMeta.totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>

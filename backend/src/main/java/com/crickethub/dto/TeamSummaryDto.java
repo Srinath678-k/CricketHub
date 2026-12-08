@@ -12,11 +12,15 @@ public record TeamSummaryDto(
     String coachName,
     String captainName,
     Long captainId,
+    Long captainPlayerId,
+    Long viceCaptainPlayerId,
+    String viceCaptainName,
     String homeGround,
     String format,
     String category,
     Integer maxCapacity,
     String description,
+    boolean active,
     List<PlayerSummaryDto> players
 ) {
 }

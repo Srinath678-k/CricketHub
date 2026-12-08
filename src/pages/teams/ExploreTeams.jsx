@@ -80,7 +80,7 @@ export default function ExploreTeams() {
         <div className="container">
           {(totalTeams > 0 || hasActiveFilters) && (
             <div className="teams-toolbar" role="search" aria-label="Search and filter teams">
-              <div className="teams-filter-grid" style={{ gridTemplateColumns: '1.8fr 1fr 1fr auto' }}>
+              <div className="teams-filter-grid teams-filter-grid--4">
                 <div className="teams-search-wrap">
                   <Search size={17} className="teams-search-icon" aria-hidden="true" />
                   <input

@@ -20,6 +20,8 @@ backend/uploads/
 # Database files
 *.mv.db
 *.trace.db
+*.lock.db
+backend/data/*.mv.db
 *.sql
 
 # Logs

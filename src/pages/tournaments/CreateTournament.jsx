@@ -425,8 +425,8 @@ export default function CreateTournament() {
                 >
                   <X size={16} /> Cancel
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  <PlusCircle size={17} /> Create Tournament
+                <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+                  <PlusCircle size={17} /> {isSubmitting ? 'Creating Tournament...' : 'Create Tournament'}
                 </button>
               </div>
             </section>
