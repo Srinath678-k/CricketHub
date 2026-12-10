@@ -20,10 +20,9 @@ import MatchCard from '../components/matches/MatchCard';
 import PointsTable from '../components/tournaments/PointsTable';
 import EmptyState from '../components/EmptyState';
 import LoadingSkeleton from '../components/LoadingSkeleton';
-import BackendHealthBanner from '../components/BackendHealthBanner';
 import { useAuth } from '../context/AuthContext';
 import { fetchTeams } from '../services/api/teamsApi';
-import { fetchMatches } from '../services/api/matchesApi';
+import { fetchMatches, fetchMyLiveMatches } from '../services/api/matchesApi';
 import { fetchPlayers } from '../services/api/playersApi';
 import { fetchPlayerStatistics } from '../services/api/analyticsApi';
 import { fetchLiveScore } from '../services/api/scoringApi';
@@ -80,6 +79,7 @@ export default function Home() {
   });
   const [teams, setTeams] = useState([]);
   const [liveMatches, setLiveMatches] = useState([]);
+  const [myLiveMatches, setMyLiveMatches] = useState([]);
   const [upcomingMatches, setUpcomingMatches] = useState([]);
   const [recentResults, setRecentResults] = useState([]);
   const [players, setPlayers] = useState([]);
@@ -200,6 +200,24 @@ export default function Home() {
     loadHomeData();
   }, [loadHomeData]);
 
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMyLiveMatches([]);
+      return;
+    }
+    let active = true;
+    fetchMyLiveMatches()
+      .then((list) => {
+        if (active) setMyLiveMatches(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (active) setMyLiveMatches([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
   const renderSectionError = (message) => (
     <div className="auth-alert auth-alert--error" role="alert" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -214,10 +232,66 @@ export default function Home() {
 
   return (
     <>
-      <BackendHealthBanner />
-
       {/* 1 & 2. Welcome / Introduction + Explore Teams & Get Started */}
       <Hero />
+
+      {/* Continue Scoring (logged-in scorers with LIVE matches) */}
+      {isAuthenticated && myLiveMatches.length > 0 && (
+        <section className="section" aria-label="Continue Scoring">
+          <div className="container">
+            <SectionTitle
+              eyebrow="Your Live Matches"
+              title="Continue Scoring"
+              subtitle="Resume ball-by-ball scoring right where you left off."
+            />
+            <div className="cards-grid">
+              {myLiveMatches.map((m) => (
+                <article key={m.matchId} className="ch-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="match-card__status match-status--live">
+                      <span className="match-card__status-dot" aria-hidden="true" />
+                      LIVE &bull; {m.format}
+                    </span>
+                    <span className="dash-badge dash-badge--neutral">{m.oversLimit} ov</span>
+                  </div>
+                  <h3 style={{ fontSize: '1.08rem', margin: 0 }}>
+                    {m.team1Name} vs {m.team2Name}
+                  </h3>
+                  <p className="match-card__score-line" style={{ margin: 0 }}>
+                    {m.battingTeamName}: <strong>{m.totalRuns}/{m.totalWickets}</strong> ({m.oversCompleted} ov)
+                  </p>
+                  <Link to={`/matches/${m.matchId}/score`} className="btn btn-primary btn-sm">
+                    <Radio size={15} /> Continue Scoring
+                  </Link>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Live Now (shown at top when any match is live) */}
+      {!loading && liveMatches.length > 0 && (
+        <section className="section section-alt" aria-label="Live Now">
+          <div className="container">
+            <SectionTitle
+              eyebrow="Live Now"
+              title="Live Now"
+              subtitle="Watch live matches updating ball-by-ball in real time."
+              action={
+                <Link to="/matches" className="btn btn-secondary">
+                  Match Center <ArrowRight size={16} />
+                </Link>
+              }
+            />
+            <div className="cards-grid">
+              {liveMatches.map((match) => (
+                <MatchCard key={match.id} match={match} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 3. Platform Statistics */}
       <section className="section section-alt" aria-label="Platform Statistics">
@@ -435,7 +509,7 @@ export default function Home() {
             <EmptyState
               icon={User}
               title="No player profiles registered yet"
-              reason="Register via Mobile OTP and complete your player profile to appear in the directory."
+              reason="Register with email and complete your player profile to appear in the directory."
               primaryAction={{ label: 'View Players', to: '/players' }}
             />
           ) : (

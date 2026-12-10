@@ -13,6 +13,7 @@ import Commentary from '../../components/matches/Commentary';
 import Scorecard from '../../components/matches/Scorecard';
 import MatchAnalysisView from '../../components/matches/MatchAnalysisView';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
+import Modal from '../../components/Modal';
 import { mapScorecardDto } from '../../utils/scorecardMapper';
 import { useAuth } from '../../context/AuthContext';
 import { fetchMatchAnalysis } from '../../services/api/analyticsApi';
@@ -24,14 +25,32 @@ import {
   recordDeliveryApi,
   startInningsApi,
   undoDeliveryApi,
+  updateActivePlayersApi,
 } from '../../services/api/scoringApi';
 import { fetchMatchById, updateMatchApi } from '../../services/api/matchesApi';
 import { fetchTeamById } from '../../services/api/teamsApi';
 import { subscribeToLiveScore } from '../../services/liveSocketService';
 import '../../styles/scoreboard.css';
 
+function generateClientDeliveryId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `ball-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 function mapLiveScoreToScoreboard(live) {
   const legalBalls = live.totalLegalBalls || 0;
+  const targetOverIdx = legalBalls > 0 && legalBalls % 6 === 0
+    ? Math.floor(legalBalls / 6) - 1
+    : Math.floor(legalBalls / 6);
+  const commentaryList = live.recentCommentary || [];
+  const thisOverBalls = commentaryList
+    .filter((c) => c.overNumber === targetOverIdx)
+    .slice()
+    .reverse()
+    .map((c) => c.badge);
+
   return {
     match: {
       id: live.matchId,
@@ -49,6 +68,7 @@ function mapLiveScoreToScoreboard(live) {
       requiredRunRate: live.requiredRunRate,
       target: live.targetRuns || null,
       recentBalls: live.recentBalls || [],
+      thisOverBalls,
       isCompleted: live.inningsStatus === 'COMPLETED',
       batsmen: [
         live.strikerName
@@ -101,6 +121,12 @@ export default function LiveScoring() {
   const [nonStrikerId, setNonStrikerId] = useState('');
   const [bowlerId, setBowlerId] = useState('');
   const [alert, setAlert] = useState({ type: '', message: '' });
+  const [pendingDelivery, setPendingDelivery] = useState(null);
+  const [nextBowlerModalOpen, setNextBowlerModalOpen] = useState(false);
+  const [nextBatterModalOpen, setNextBatterModalOpen] = useState(false);
+  const [blockedBowlerId, setBlockedBowlerId] = useState(null);
+  const [selectedNextPlayerId, setSelectedNextPlayerId] = useState('');
+  const [savingNextPlayer, setSavingNextPlayer] = useState(false);
 
   const canScore = Boolean(
     isAdmin ||
@@ -138,6 +164,9 @@ export default function LiveScoring() {
         ]);
         if (!active) return;
         setLiveScore(data);
+        if (data?.strikerId) setStrikerId(String(data.strikerId));
+        if (data?.nonStrikerId) setNonStrikerId(String(data.nonStrikerId));
+        if (data?.currentBowlerId) setBowlerId(String(data.currentBowlerId));
         setMatchInfo(mInfo);
         if (mInfo) {
           setTossWinner(mInfo.tossWinner || '');
@@ -191,8 +220,71 @@ export default function LiveScoring() {
     };
   }, [id]);
 
+  const submitDeliveryPayload = async (payload, meta = {}) => {
+    if (!liveScore?.activeInningsId || isRecording) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setPendingDelivery({ payload, meta });
+      setAlert({ type: 'error', message: 'Ball not saved – check internet' });
+      return;
+    }
+
+    const prevLegalBalls = liveScore.totalLegalBalls || 0;
+    const prevBowlerId = liveScore.currentBowlerId || null;
+
+    setIsRecording(true);
+    try {
+      const updated = await recordDeliveryApi(liveScore.activeInningsId, payload);
+      setPendingDelivery(null);
+      setLiveScore(updated);
+      if (updated?.strikerId) setStrikerId(String(updated.strikerId));
+      if (updated?.nonStrikerId) setNonStrikerId(String(updated.nonStrikerId));
+      if (updated?.currentBowlerId) setBowlerId(String(updated.currentBowlerId));
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(25);
+      }
+      await loadScorecardForInnings(updated.activeInningsId);
+      setAlert({ type: 'success', message: 'Delivery recorded.' });
+
+      if (updated.inningsStatus === 'IN_PROGRESS') {
+        if (meta.isWicket && meta.wicketType !== 'RETIRED_HURT' && (updated.totalWickets || 0) < 10) {
+          setSelectedNextPlayerId('');
+          setNextBatterModalOpen(true);
+        } else if (
+          (updated.totalLegalBalls || 0) > prevLegalBalls &&
+          (updated.totalLegalBalls || 0) % 6 === 0
+        ) {
+          setBlockedBowlerId(prevBowlerId);
+          setSelectedNextPlayerId('');
+          setNextBowlerModalOpen(true);
+        }
+      }
+    } catch (err) {
+      const isNetworkFailure = !err?.response || err?.statusCode === 0;
+      if (isNetworkFailure) {
+        setPendingDelivery({ payload, meta });
+        setAlert({ type: 'error', message: 'Ball not saved – check internet' });
+      } else {
+        setPendingDelivery(null);
+        setAlert({
+          type: 'error',
+          message: err.normalizedMessage || 'Failed to record delivery.',
+        });
+      }
+    } finally {
+      setIsRecording(false);
+    }
+  };
+
   const handleRecordDelivery = async (delivery) => {
     if (!liveScore?.activeInningsId || isRecording) return;
+
+    const dismissedPlayerId =
+      delivery.type === 'wicket'
+        ? delivery.dismissedSide === 'nonStriker'
+          ? liveScore.nonStrikerId
+          : liveScore.strikerId
+        : null;
 
     const payload = {
       runsScored: delivery.type === 'runs' || delivery.type === 'noBall' ? delivery.runs || 0 : 0,
@@ -209,24 +301,44 @@ export default function LiveScoring() {
       extraRuns: delivery.extraRuns || 0,
       wicket: delivery.type === 'wicket',
       wicketType: delivery.wicketType || null,
+      dismissedPlayerId,
       fielderId: delivery.fielderId || null,
       assistFielderId: delivery.assistFielderId || null,
       expectedSequenceNumber: (liveScore.lastSequenceNumber || 0) + 1,
+      clientDeliveryId: generateClientDeliveryId(),
     };
 
-    setIsRecording(true);
+    await submitDeliveryPayload(payload, {
+      isWicket: delivery.type === 'wicket',
+      wicketType: delivery.wicketType,
+    });
+  };
+
+  const handleSaveNextPlayer = async (type) => {
+    if (!liveScore?.activeInningsId || !selectedNextPlayerId || savingNextPlayer) return;
+    setSavingNextPlayer(true);
     try {
-      const updated = await recordDeliveryApi(liveScore.activeInningsId, payload);
+      const updated = await updateActivePlayersApi(
+        liveScore.activeInningsId,
+        type === 'bowler'
+          ? { nextBowlerId: Number(selectedNextPlayerId) }
+          : { nextBatterId: Number(selectedNextPlayerId) }
+      );
       setLiveScore(updated);
+      if (updated?.strikerId) setStrikerId(String(updated.strikerId));
+      if (updated?.nonStrikerId) setNonStrikerId(String(updated.nonStrikerId));
+      if (updated?.currentBowlerId) setBowlerId(String(updated.currentBowlerId));
       await loadScorecardForInnings(updated.activeInningsId);
-      setAlert({ type: 'success', message: 'Delivery recorded.' });
+      setNextBowlerModalOpen(false);
+      setNextBatterModalOpen(false);
+      setSelectedNextPlayerId('');
     } catch (err) {
       setAlert({
         type: 'error',
-        message: err.normalizedMessage || 'Failed to record delivery.',
+        message: err.normalizedMessage || 'Unable to update active player.',
       });
     } finally {
-      setIsRecording(false);
+      setSavingNextPlayer(false);
     }
   };
 
@@ -414,7 +526,28 @@ export default function LiveScoring() {
           </div>
         </div>
 
-        {alert.message && (
+        {pendingDelivery && (
+          <div
+            className="auth-alert auth-alert--error"
+            role="alert"
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '1rem' }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+              <AlertCircle size={18} className="auth-alert__icon" />
+              <strong>Ball not saved – check internet</strong>
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={isRecording}
+              onClick={() => submitDeliveryPayload(pendingDelivery.payload, pendingDelivery.meta)}
+            >
+              {isRecording ? 'Retrying...' : 'Retry'}
+            </button>
+          </div>
+        )}
+
+        {alert.message && !pendingDelivery && (
           <div
             className={`auth-alert ${
               alert.type === 'error' ? 'auth-alert--error' : 'auth-alert--success'
@@ -567,13 +700,13 @@ export default function LiveScoring() {
               disabled={inningsFinished || isRecording}
               strikerName={liveScore.strikerName}
               nonStrikerName={liveScore.nonStrikerName}
-              fieldingPlayers={
-                Number(liveScore.bowlingTeamId) === Number(match?.team1Id)
-                  ? team1Players
-                  : Number(liveScore.bowlingTeamId) === Number(match?.team2Id)
-                    ? team2Players
-                    : [...team1Players, ...team2Players]
-              }
+              fieldingPlayers={(() => {
+                const t1 = team1Detail?.players || team1Detail?.squadPlayers || [];
+                const t2 = team2Detail?.players || team2Detail?.squadPlayers || [];
+                if (Number(liveScore.bowlingTeamId) === Number(matchInfo?.team1Id)) return t1;
+                if (Number(liveScore.bowlingTeamId) === Number(matchInfo?.team2Id)) return t2;
+                return [...t1, ...t2];
+              })()}
             />
           ) : (
             <section className="dash-panel">
@@ -595,6 +728,128 @@ export default function LiveScoring() {
             <MatchAnalysisView analysis={analysis} />
           </div>
         )}
+
+        {/* Auto-open Next Bowler modal at end of over */}
+        <Modal
+          isOpen={nextBowlerModalOpen}
+          onClose={() => setNextBowlerModalOpen(false)}
+          title="Select Next Bowler"
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setNextBowlerModalOpen(false)}
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!selectedNextPlayerId || savingNextPlayer}
+                onClick={() => handleSaveNextPlayer('bowler')}
+              >
+                {savingNextPlayer ? 'Saving...' : 'Confirm Bowler'}
+              </button>
+            </>
+          }
+        >
+          <p className="team-card__summary" style={{ marginBottom: '0.75rem' }}>
+            Over completed. Choose the bowler for the next over (previous bowler blocked).
+          </p>
+          <select
+            className="form-field__select"
+            value={selectedNextPlayerId}
+            onChange={(e) => setSelectedNextPlayerId(e.target.value)}
+            aria-label="Select next bowler"
+          >
+            <option value="">Select bowler...</option>
+            {(() => {
+              const t1 = team1Detail?.players || team1Detail?.squadPlayers || [];
+              const t2 = team2Detail?.players || team2Detail?.squadPlayers || [];
+              const bowlName = (liveScore?.bowlingTeamName || '').toLowerCase();
+              const bowlPool =
+                matchInfo?.team1Name?.toLowerCase() === bowlName
+                  ? t1
+                  : matchInfo?.team2Name?.toLowerCase() === bowlName
+                    ? t2
+                    : [...t1, ...t2];
+              return bowlPool
+                .filter((p) => Number(p.id) !== Number(blockedBowlerId))
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ));
+            })()}
+          </select>
+        </Modal>
+
+        {/* Auto-open New Batsman modal after wicket */}
+        <Modal
+          isOpen={nextBatterModalOpen}
+          onClose={() => setNextBatterModalOpen(false)}
+          title="Select New Batsman"
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setNextBatterModalOpen(false)}
+              >
+                Later
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!selectedNextPlayerId || savingNextPlayer}
+                onClick={() => handleSaveNextPlayer('batter')}
+              >
+                {savingNextPlayer ? 'Saving...' : 'Confirm Batsman'}
+              </button>
+            </>
+          }
+        >
+          <p className="team-card__summary" style={{ marginBottom: '0.75rem' }}>
+            Wicket fallen. Choose the incoming batsman.
+          </p>
+          <select
+            className="form-field__select"
+            value={selectedNextPlayerId}
+            onChange={(e) => setSelectedNextPlayerId(e.target.value)}
+            aria-label="Select new batsman"
+          >
+            <option value="">Select batsman...</option>
+            {(() => {
+              const t1 = team1Detail?.players || team1Detail?.squadPlayers || [];
+              const t2 = team2Detail?.players || team2Detail?.squadPlayers || [];
+              const batName = (liveScore?.battingTeamName || '').toLowerCase();
+              const batPool =
+                matchInfo?.team1Name?.toLowerCase() === batName
+                  ? t1
+                  : matchInfo?.team2Name?.toLowerCase() === batName
+                    ? t2
+                    : [...t1, ...t2];
+              const dismissedNames = new Set(
+                (scorecard?.batsmen || [])
+                  .filter((b) => b.out || b.isOut || (b.dismissal && b.dismissal !== 'not out'))
+                  .map((b) => (b.name || '').toLowerCase())
+              );
+              return batPool
+                .filter(
+                  (p) =>
+                    Number(p.id) !== Number(liveScore?.strikerId) &&
+                    Number(p.id) !== Number(liveScore?.nonStrikerId) &&
+                    !dismissedNames.has((p.fullName || '').toLowerCase())
+                )
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ));
+            })()}
+          </select>
+        </Modal>
       </div>
     </section>
   );

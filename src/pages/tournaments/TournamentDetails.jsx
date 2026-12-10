@@ -9,10 +9,12 @@ import {
   CheckCircle2,
   Plus,
   Radio,
+  Share2,
   Trophy,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
 import PointsTable from '../../components/tournaments/PointsTable';
 import KnockoutBracket from '../../components/tournaments/KnockoutBracket';
@@ -56,7 +58,8 @@ const TABS = [
 
 export default function TournamentDetails() {
   const { id } = useParams();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isAdmin, isOrganizerOf } = useAuth();
+  const toast = useToast();
 
   const [tournament, setTournament] = useState(null);
   const [overview, setOverview] = useState(null);
@@ -127,12 +130,14 @@ export default function TournamentDetails() {
     loadTournamentData();
   }, [loadTournamentData]);
 
+  const canManageTournament = isAdmin || isOrganizerOf(tournament);
+
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canManageTournament) return;
     fetchTeams({ size: 50 })
       .then((res) => setAllTeams(res?.items || []))
       .catch(() => setAllTeams([]));
-  }, [isAdmin]);
+  }, [canManageTournament]);
 
   useEffect(() => {
     if (!isAuthenticated || !tournament) return;
@@ -317,7 +322,32 @@ export default function TournamentDetails() {
             </div>
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="dash-badge">{tournament.status}</span>
-              {isAdmin && tournament.status !== 'ARCHIVED' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-secondary"
+                onClick={async () => {
+                  const url = window.location.href;
+                  const text = `🏆 ${tournament.name} (${tournament.format}) on CricketHub`;
+                  if (navigator.share) {
+                    try {
+                      await navigator.share({ title: tournament.name, text, url });
+                      return;
+                    } catch {
+                      // Fallback to clipboard
+                    }
+                  }
+                  try {
+                    await navigator.clipboard?.writeText(url);
+                  } catch {
+                    // Ignore clipboard errors
+                  }
+                  toast?.showToast?.('Link copied');
+                  setFeedback({ type: 'success', message: 'Link copied' });
+                }}
+              >
+                <Share2 size={14} /> Share
+              </button>
+              {canManageTournament && tournament.status !== 'ARCHIVED' && (
                 <button
                   type="button"
                   className="btn btn-sm btn-secondary"
@@ -402,7 +432,7 @@ export default function TournamentDetails() {
           <section className="dash-panel">
             <div className="dash-panel__header">
               <h2 className="dash-panel__title">Tournament Fixtures ({filteredFixtures.length})</h2>
-              {isAdmin && (
+              {canManageTournament && (
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -425,7 +455,7 @@ export default function TournamentDetails() {
               )}
             </div>
 
-            {showGenerator && isAdmin && (
+            {showGenerator && canManageTournament && (
               <div className="dash-panel" style={{ marginBottom: '1rem' }}>
                 <h3 className="dash-panel__title" style={{ marginBottom: '0.75rem' }}>Auto-Generate Tournament Fixtures</h3>
                 <div className="form-grid-2">
@@ -535,7 +565,7 @@ export default function TournamentDetails() {
               </div>
             )}
 
-            {showAddFixture && isAdmin && (
+            {showAddFixture && canManageTournament && (
               <form onSubmit={handleCreateFixture} className="dash-panel" style={{ marginBottom: '1rem' }}>
                 <div className="form-grid-2">
                   <div className="form-field">
@@ -669,7 +699,7 @@ export default function TournamentDetails() {
                           <Radio size={13} /> Live
                         </Link>
                       )}
-                      {isAdmin && f.status === 'UPCOMING' && (
+                      {canManageTournament && f.status === 'UPCOMING' && (
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
@@ -690,7 +720,7 @@ export default function TournamentDetails() {
         {/* Points Table Tab */}
         {activeTab === 'points' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {isAdmin && (
+            {canManageTournament && (
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
@@ -716,7 +746,7 @@ export default function TournamentDetails() {
         {/* Knockout Bracket Tab */}
         {activeTab === 'bracket' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {isAdmin && (
+            {canManageTournament && (
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
@@ -753,7 +783,7 @@ export default function TournamentDetails() {
               )}
             </div>
 
-            {isAdmin && allTeams.length > 0 && (
+            {canManageTournament && allTeams.length > 0 && (
               <div className="teams-filter-grid" style={{ marginBottom: '1rem' }}>
                 <select
                   className="teams-filter-select"
@@ -804,7 +834,7 @@ export default function TournamentDetails() {
                     </div>
                     <div className="request-row__actions">
                       <span className="dash-badge dash-badge--neutral">{reg.status}</span>
-                      {isAdmin && reg.status !== 'APPROVED' && (
+                      {canManageTournament && reg.status !== 'APPROVED' && (
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
@@ -821,7 +851,7 @@ export default function TournamentDetails() {
                           Approve
                         </button>
                       )}
-                      {isAdmin && reg.status !== 'REJECTED' && (
+                      {canManageTournament && reg.status !== 'REJECTED' && (
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"

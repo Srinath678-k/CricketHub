@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -71,6 +73,22 @@ public class ScoringController {
         accessControl.assertMatchScoringAuthorized(innings.getMatch(), authentication);
         return ResponseEntity.ok(
             ApiResponse.ok("Delivery recorded", scoringService.recordDelivery(inningsId, request))
+        );
+    }
+
+    @PatchMapping("/innings/{inningsId}/active-players")
+    public ResponseEntity<ApiResponse<LiveScoreDto>> updateActivePlayers(
+        Authentication authentication,
+        @PathVariable Long inningsId,
+        @RequestBody Map<String, Long> body
+    ) {
+        Innings innings = inningsRepository.findById(inningsId)
+            .orElseThrow(() -> new ResourceNotFoundException("Innings not found with id: " + inningsId));
+        accessControl.assertMatchScoringAuthorized(innings.getMatch(), authentication);
+        Long nextBatterId = body != null ? body.get("nextBatterId") : null;
+        Long nextBowlerId = body != null ? body.get("nextBowlerId") : null;
+        return ResponseEntity.ok(
+            ApiResponse.ok("Active players updated", scoringService.updateActivePlayers(inningsId, nextBatterId, nextBowlerId))
         );
     }
 

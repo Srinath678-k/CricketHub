@@ -8,9 +8,7 @@ import {
   LogOut,
   Radio,
   Search,
-  Settings,
   Shield,
-  SlidersHorizontal,
   Trophy,
   User,
   Users,
@@ -27,11 +25,9 @@ const SIDEBAR_ITEMS = [
   { label: 'Activity History', to: '/dashboard/activity', icon: History },
   { label: 'Statistics', to: '/dashboard/statistics', icon: BarChart3 },
   { label: 'My Teams', to: '/dashboard/teams', icon: Users },
+  { label: 'Create Tournament', to: '/tournaments/create', icon: Trophy },
   { label: 'Global Search', to: '/search', icon: Search },
   { label: 'Notifications', to: '/notifications', icon: Bell },
-  { label: 'Alert Preferences', to: '/dashboard/notification-settings', icon: Bell },
-  { label: 'Personalization', to: '/dashboard/personalization', icon: SlidersHorizontal },
-  { label: 'Settings', to: '/dashboard/settings', icon: Settings },
 ];
 
 export default function Sidebar({ isOpen, onClose }) {

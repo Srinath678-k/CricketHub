@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-class Phase41LiveScoringTests {
+class LiveScoringComprehensiveTests {
 
     @LocalServerPort private int port;
 

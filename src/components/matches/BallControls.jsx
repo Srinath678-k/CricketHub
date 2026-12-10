@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import '../../styles/scoreboard.css';
 
-const RUN_BUTTONS = [0, 1, 2, 3, 4, 5, 6];
+const RUN_BUTTONS = [0, 1, 2, 3, 4, 6];
 const WICKET_TYPES = ['BOWLED', 'CAUGHT', 'LBW', 'RUN_OUT', 'STUMPED', 'HIT_WICKET'];
 
 export default function BallControls({
@@ -31,6 +31,11 @@ export default function BallControls({
   };
 
   const handleConfirmWicket = () => {
+    const label = wicketType.replace('_', ' ');
+    const who = dismissedSide === 'nonStriker' ? (nonStrikerName || 'Non-Striker') : (strikerName || 'Striker');
+    if (!window.confirm(`Record wicket (${label}) for ${who}?`)) {
+      return;
+    }
     onRecordDelivery({
       type: 'wicket',
       wicketType,

@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-class Phase33AuthAndWebSocketTests {
+class AuthAndWebSocketTests {
 
     @LocalServerPort
     private int port;
@@ -60,11 +60,11 @@ class Phase33AuthAndWebSocketTests {
 
     @BeforeEach
     void setUp() {
-        wsUser = userRepository.findByEmailIgnoreCase("ws_phase33@crickethub.test").orElseGet(() -> {
+        wsUser = userRepository.findByEmailIgnoreCase("ws_test@crickethub.test").orElseGet(() -> {
             User u = new User();
-            u.setFullName("WS Phase33 User");
-            u.setUsername("ws_phase33");
-            u.setEmail("ws_phase33@crickethub.test");
+            u.setFullName("WS Test User");
+            u.setUsername("ws_test_user");
+            u.setEmail("ws_test@crickethub.test");
             u.setPasswordHash(passwordEncoder.encode("StrongPass123!"));
             u.setAccountRole(Role.PLAYER);
             u.setActive(true);
@@ -144,7 +144,7 @@ class Phase33AuthAndWebSocketTests {
         mockMvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                    "email", "ws_phase33@crickethub.test",
+                    "email", "ws_test@crickethub.test",
                     "password", "WrongPass999"
                 ))))
             .andExpect(status().isUnauthorized());
@@ -152,7 +152,7 @@ class Phase33AuthAndWebSocketTests {
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                    "email", "ws_phase33@crickethub.test",
+                    "email", "ws_test@crickethub.test",
                     "password", "StrongPass123!"
                 ))))
             .andExpect(status().isOk())

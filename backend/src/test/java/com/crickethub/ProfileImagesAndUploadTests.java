@@ -25,7 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class Phase20ProfileImagesTests {
+class ProfileImagesAndUploadTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;

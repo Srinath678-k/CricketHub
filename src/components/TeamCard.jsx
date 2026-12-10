@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Check, Clock, MapPin, Shield, UserPlus } from 'lucide-react';
+import { resolveUploadUrl } from '../services/api/userProfileApi';
 import '../styles/components.css';
 import '../styles/teams.css';
 
@@ -8,6 +10,7 @@ export default function TeamCard({
   membershipStatus = null,
   onJoinTeam = null,
 }) {
+  const [logoFailed, setLogoFailed] = useState(false);
   const playerCount = Array.isArray(team.squadPlayers)
     ? team.squadPlayers.length
     : Array.isArray(team.members)
@@ -66,8 +69,12 @@ export default function TeamCard({
           className={`team-card__crest team-card__crest--${team.crestTheme || 'emerald'}`}
           aria-hidden="true"
         >
-          {team.logoUrl ? (
-            <img src={team.logoUrl} alt={`${team.name} logo`} />
+          {team.logoUrl && !logoFailed ? (
+            <img
+              src={resolveUploadUrl(team.logoUrl)}
+              alt={`${team.name} logo`}
+              onError={() => setLogoFailed(true)}
+            />
           ) : (
             team.shortCode
           )}

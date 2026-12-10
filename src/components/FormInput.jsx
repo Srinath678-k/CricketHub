@@ -13,6 +13,7 @@ export default function FormInput({
   icon: Icon = null,
   error = '',
   required = false,
+  ...rest
 }) {
   const errorId = `${id}-error`;
 
@@ -38,6 +39,7 @@ export default function FormInput({
           placeholder={placeholder}
           autoComplete={autoComplete}
           required={required}
+          {...rest}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
           className={`form-field__input ${Icon ? 'form-field__input--with-icon' : ''} ${

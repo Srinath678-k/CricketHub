@@ -26,6 +26,7 @@ public record MatchSummaryDto(
     String tossDecision,
     String resultSummary,
     String winningTeamName,
+    String playerOfTheMatch,
     String description
 ) {
 }

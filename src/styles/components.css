@@ -151,7 +151,7 @@
 
 .team-card__meta {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
   padding: 0.85rem;
   background-color: rgba(11, 18, 32, 0.55);
@@ -269,7 +269,7 @@
 
 .match-card__teams {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 0.85rem;
   padding: 1rem;
@@ -284,6 +284,7 @@
   align-items: center;
   text-align: center;
   gap: 0.55rem;
+  min-width: 0;
 }
 
 .match-card__team-logo {
@@ -449,7 +450,7 @@
 }
 
 /* ==========================================================================
-   Consolidated Global Design System Primitives (Phase 2)
+   Consolidated Global Design System Primitives
    ========================================================================== */
 
 /* Cards */

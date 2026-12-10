@@ -9,6 +9,7 @@ public record TournamentSummaryDto(
     String shortCode,
     String logoUrl,
     String season,
+    Long organizerId,
     String organizerName,
     String location,
     LocalDate startDate,

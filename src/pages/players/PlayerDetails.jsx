@@ -95,12 +95,13 @@ export default function PlayerDetails() {
         setIsFollowingPlayer(true);
       }
     } catch (err) {
-      setError(err.normalizedMessage || 'Unable to update follow status.');
+      setActionError(err.normalizedMessage || 'Unable to update follow status.');
     }
   };
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [avatarBroken, setAvatarBroken] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editValues, setEditValues] = useState({});
@@ -178,7 +179,7 @@ export default function PlayerDetails() {
       setIsEditing(false);
       setFeedback('Player updated successfully.');
     } catch (err) {
-      setError(err.normalizedMessage || 'Failed to update player.');
+      setActionError(err.normalizedMessage || 'Failed to update player.');
     }
   };
 
@@ -188,7 +189,7 @@ export default function PlayerDetails() {
       await deletePlayer(id);
       navigate('/players');
     } catch (err) {
-      setError(err.normalizedMessage || 'Failed to delete player.');
+      setActionError(err.normalizedMessage || 'Failed to delete player.');
     }
   };
 
@@ -219,6 +220,12 @@ export default function PlayerDetails() {
           </div>
         ) : (
           <>
+            {actionError && (
+              <div className="auth-alert auth-alert--error" role="alert">
+                <AlertCircle size={18} className="auth-alert__icon" />
+                <span>{actionError}</span>
+              </div>
+            )}
             {feedback && (
               <div className="auth-alert auth-alert--success" role="status">
                 <CheckCircle2 size={18} className="auth-alert__icon" />

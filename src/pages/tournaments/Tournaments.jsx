@@ -12,7 +12,7 @@ import '../../styles/home.css';
 import '../../styles/tournaments.css';
 
 export default function Tournaments() {
-  const { isAuthenticated, isOrganizer, isAdmin } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [tournaments, setTournaments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -71,10 +71,14 @@ export default function Tournaments() {
                   <LayoutDashboard size={17} />
                   Organizer Dashboard
                 </Link>
-                {(isOrganizer || isAdmin) && (
+                {isAuthenticated ? (
                   <Link to="/tournaments/create" className="btn btn-primary">
                     <Plus size={17} />
                     Create Tournament
+                  </Link>
+                ) : (
+                  <Link to="/login" className="btn btn-secondary">
+                    Login or try demo to create a tournament
                   </Link>
                 )}
               </div>
@@ -162,7 +166,12 @@ export default function Tournaments() {
               primaryAction={
                 hasActiveFilters
                   ? { label: 'Clear Filters', onClick: () => { setSearchQuery(''); setFormatFilter(''); setStatusFilter(''); } }
-                  : { label: 'Create Tournament', to: isAuthenticated ? '/tournaments/create' : '/register' }
+                  : {
+                      label: isAuthenticated
+                        ? 'Create Tournament'
+                        : 'Login or try demo to create a tournament',
+                      to: isAuthenticated ? '/tournaments/create' : '/login',
+                    }
               }
             />
           ) : (

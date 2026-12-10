@@ -2,102 +2,117 @@
 
 **Your Cricket. Your Community.**
 
-CricketHub is a full-stack cricket community and match management platform for players, club captains, scorers, tournament organizers, and administrators.
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4-6DB33F?logo=springboot&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![TiDB / MySQL](https://img.shields.io/badge/Database-TiDB%20Cloud%20%2F%20MySQL-4479A1?logo=mysql&logoColor=white)
+
+A full-stack cricket community, tournament, and real-time ball-by-ball scoring platform built for local clubs, captains, scorers, and fans.
+
+- **Live Demo:** [https://srinath678-k.github.io/CricketHub/](https://srinath678-k.github.io/CricketHub/)
 
 ---
 
-## Overview & Features
+## Try It in 10 Seconds
 
-- **Authentication & Security**: Email/password registration and login, BCrypt password hashing, email verification & password reset, JWT authentication (`HttpOnly` cookie + `Bearer` token), login rate limiting, and role-based access control (`PLAYER`, `CAPTAIN`, `SCORER`, `ORGANIZER`, `ADMIN`).
-- **Match Management & Live Scoring**: Fixture scheduling, conflict detection, rescheduling, abandonment, ball-by-ball live scoring (`runs`, `WIDE`, `NO_BALL`, `BYE`, `LEG_BYE`, wickets, `RETIRED_HURT`, undo, innings/match completion), and real-time STOMP/SockJS score broadcasting.
-- **Player Statistics & Leaderboards**: Career batting, bowling (including wides/no-balls), and fielding statistics derived from persisted match & delivery records, format/tournament/date-range filters, paginated match history, performance charts, and qualification-enforced leaderboards.
-- **Team, Squad & Playing XI Management**: Admin-controlled team CRUD & safe archival, squad roster management, captain/vice-captain assignment, pre-match Playing XI & substitute selection with match-start locking, and wicket fielder attribution (catches, run-outs with assist fielder, stumpings).
-- **Tournament Management**: Tournament CRUD & archival, team registration & admin approval workflow, Single/Double Round-Robin and Knockout fixture preview & generation (including BYEs), live NRR & points table calculation, and knockout bracket progression.
-- **Real-Time Notifications**: Persistent MySQL-backed user notifications (`MATCH_STARTED`, `WICKET`, `FOUR`, `SIX`, `OVER_COMPLETED`, `INNINGS_COMPLETED`, `MATCH_COMPLETED`, `TOURNAMENT_UPDATE`, `TEAM_UPDATE`), database-level `eventKey` idempotency, and private `/user/queue/notifications` WebSocket delivery.
-- **External Cricket Data (Isolated)**: Optional integration with CricketData.org (CricAPI) behind `CricketDataProvider` with response caching, rate-limit/timeout handling, and strict separation from internal CricketHub matches, statistics, and standings.
+1. Open [CricketHub Live Demo](https://srinath678-k.github.io/CricketHub/).
+2. Click **Try Live Demo** in the hero, navbar, or login page — no signup required.
+3. **Note on first load:** The backend runs on Render's free tier and sleeps after inactivity, so the very first request can take **~50 seconds** while the server wakes up (the app shows a waking-up banner and retries automatically).
 
 ---
 
-## Tech Stack
+## Screenshots
 
-- **Frontend (`src/`, `public/`, `package.json`)**: React 19, Vite 6, React Router 7, Axios, `@stomp/stompjs`, `sockjs-client`, `lucide-react`
-- **Backend (`backend/`)**: Java 21, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA / Hibernate, WebSocket (STOMP + SockJS), Maven Wrapper (`3.9.9`)
-- **Database**: MySQL 8 (production & dev), H2 in MySQL compatibility mode (tests & optional local fallback)
+| Home & Live Center | Live Ball-by-Ball Scoring |
+| --- | --- |
+| ![Home](docs/screenshots/home.png) | ![Live Scoring](docs/screenshots/live-scoring.png) |
+
+| Tournament Points Table & NRR | Match Scorecard |
+| --- | --- |
+| ![Points Table](docs/screenshots/points-table.png) | ![Scorecard](docs/screenshots/scorecard.png) |
+
+---
+
+## Key Features
+
+- **Authentication & Role Access:** Email/password signup and login, email verification, password reset, BCrypt hashing, JWT (`HttpOnly` cookie + `Bearer` token), login/register rate limiting, and role-based permissions (`PLAYER`, `CAPTAIN`, `SCORER`, `ORGANIZER`, `ADMIN`).
+- **Live Ball-by-Ball Scoring:** Record runs, boundaries, wides, no-balls (with free-hit tracking), byes, leg-byes, wickets with fielder attribution, strike rotation, undo, innings transitions, and real-time STOMP/SockJS updates.
+- **Teams, Squads & Playing XI:** Create clubs, manage join requests, assign captains/vice-captains, and lock match-day Playing XIs and substitutes.
+- **Tournaments & Standings:** Single/double round-robin and knockout fixture generation (including BYEs), automatic Net Run Rate (NRR) & points table calculation, and bracket advancement.
+- **Player Statistics & Leaderboards:** Career batting, bowling, and fielding stats computed directly from persisted match deliveries, with format/tournament filters and performance charts.
+- **Real-Time Notifications:** Persistent notifications (`MATCH_STARTED`, `WICKET`, `FOUR`, `SIX`, `OVER_COMPLETED`, `INNINGS_COMPLETED`, `MATCH_COMPLETED`) with WebSocket delivery and duplicate-event idempotency.
+
+---
+
+## Tech Stack & Deployment
+
+- **Frontend:** React 19, Vite 6, React Router 7, Axios, `@stomp/stompjs`, `sockjs-client`, `lucide-react` — hosted on **GitHub Pages**.
+- **Backend:** Java 21, Spring Boot 3.4, Spring Security (JWT), Spring Data JPA / Hibernate, WebSocket (STOMP + SockJS) — containerized with **Docker** and hosted on **Render**.
+- **Database:** **TiDB Cloud** (MySQL-compatible) in production; MySQL 8 for local development; H2 (MySQL mode) for automated tests.
 
 ---
 
 ## Architecture
 
-- **Frontend SPA**: Route-split React 19 application communicating with `/api/*` via Axios (`apiClient.js`) and `/ws` via STOMP/SockJS (`liveSocketService.js`).
-- **Backend API**: Layered Spring Boot REST + WebSocket application (`controller` -> `service` -> `repository` -> `entity`).
-- **Data Isolation**: Internal CricketHub matches (`Match`, `Innings`, `BallDelivery`) and external feeds (`CricketDataProvider` / `ExternalCricketApiService`) are completely separate; external provider downtime or rate limits never affect internal scoring, career statistics, or tournament standings.
+```mermaid
+flowchart LR
+    U["Browser / Mobile (React 19 + Vite on GitHub Pages)"] -->|HTTPS REST + JWT| B["Spring Boot 3.4 API (Docker on Render)"]
+    U <-->|STOMP / SockJS WebSocket| B
+    B -->|Spring Data JPA / HikariCP| D[("TiDB Cloud (MySQL-compatible)")]
+```
 
 ---
 
-## Local Development Setup
+## Local Setup
 
-### 1. MySQL Configuration
-Start MySQL 8.0+ on port `3306`. The `crickethub` database is created automatically via `createDatabaseIfNotExist=true`.
-
-> **No local MySQL Server?** Run the backend with the embedded H2 MySQL-compatibility profile (`-Dspring-boot.run.profiles=h2`).
+### 1. Database
+Start MySQL 8.0+ on port `3306` (the `crickethub` schema is created automatically via `createDatabaseIfNotExist=true`), or run the backend with the embedded H2 profile (`-Dspring-boot.run.profiles=h2`).
 
 ### 2. Environment Variables
-Copy the example templates and keep real `.env` files local (both are excluded in `.gitignore`):
-- Frontend: copy `.env.example` to `.env` (`VITE_API_BASE_URL=http://localhost:8080/api`)
-- Backend: copy `backend/.env.example` to `backend/.env` and configure:
-  - `SERVER_PORT=8080`
-  - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`
-  - `JWT_SECRET` (minimum 32 bytes)
-  - `CORS_ALLOWED_ORIGINS` (e.g., `http://localhost:5173`)
-  - `ADMIN_EMAIL`, `ADMIN_PASSWORD` (used by `AdminDataSeeder` on first startup)
-  - Optional External API: `CRICKET_API_KEY`, `CRICKET_API_BASE_URL`, `CRICKET_API_CACHE_TTL_SECONDS`
-  - Optional SMTP (email verification & password reset): `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `APP_FRONTEND_URL`, `REQUIRE_EMAIL_VERIFICATION`
+Copy `.env.example` to `.env` (root) and `backend/.env.example` to `backend/.env` without committing real secrets:
+- **Frontend:** `VITE_API_BASE_URL`, `VITE_BASE_PATH`, `VITE_DEMO_EMAIL`, `VITE_DEMO_PASSWORD`
+- **Backend:** `SERVER_PORT`, `SPRING_PROFILES_ACTIVE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `APP_FRONTEND_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD`, `DEMO_DATA_SEED`, `CRICKET_API_BASE_URL`, `CRICKET_API_KEY`, `CRICKET_API_CACHE_TTL_SECONDS`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `REQUIRE_EMAIL_VERIFICATION`, `UPLOAD_DIR`
 
-### 3. Backend Commands (`backend/`)
+### 3. Run Backend & Frontend
 ```powershell
+# Backend (dev profile)
 cd backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--spring.profiles.active=dev"
-```
-Run backend test suite:
-```powershell
+
+# Backend test suite
 cd backend
 .\mvnw.cmd clean test
-```
 
-### 4. Frontend Commands (root)
-```powershell
+# Frontend (dev server)
 npm ci
 npm run dev
-```
-Production build (GitHub Pages base path):
-```powershell
+
+# Frontend production build
 $env:VITE_BASE_PATH='/CricketHub/'
 npm run build
 ```
 
 ---
 
-## API Configuration Overview
+## Known Limitations
 
-- **Health**: `GET /api/health`
-- **Auth & Users**: `/api/auth/**`, `/api/users/**`
-- **Matches & Live Scoring**: `/api/matches/**`, `/api/innings/**`, `/ws` (`/topic/matches/{matchId}/live-score`)
-- **Players & Rankings**: `/api/players/**`, `/api/rankings/**`
-- **Teams & Squads**: `/api/teams/**`
-- **Tournaments & Standings**: `/api/tournaments/**`, `/api/fixtures/**`, `/ws` (`/topic/tournaments/{tournamentId}/standings`)
-- **Notifications**: `/api/notifications/**`, `/ws` (`/user/queue/notifications`)
-- **External Cricket API**: `/api/external/**` and `/api/external-cricket/**` (`GET /status`, `/matches`, `/matches/live`, `/matches/upcoming`, `/matches/{externalId}`, `/matches/{externalId}/scorecard`, `/series`, `/players`)
-- **Admin**: `/api/admin/**` (`ROLE_ADMIN` required)
+- **Free-tier cold starts:** Render's free tier spins down idle instances, causing an initial ~50s delay on the first request.
+- **Ephemeral file uploads:** On Render's free tier without a persistent disk, uploaded team logos and player avatars are lost on container restart; the UI falls back cleanly to team short codes and player initials.
+- **In-memory rate limiting & caching:** Rate limiters and ranking caches are per-instance in memory and reset on restart.
 
 ---
 
-## Production Deployment Requirements
+## What I Learned
 
-Run the backend with `SPRING_PROFILES_ACTIVE=prod` (`application-prod.properties`). Startup is guarded by `ProductionConfigValidator` and will fail fast unless all production requirements are met:
-1. `JWT_SECRET`: unique, non-default secret of at least 32 characters.
-2. `DB_USERNAME` & `DB_PASSWORD`: explicit MySQL credentials with SSL enabled (`useSSL=true&requireSSL=true`).
-3. `spring.jpa.hibernate.ddl-auto=validate` and `spring.jpa.show-sql=false`.
-4. `app.jwt.cookie-secure=true`, `app.otp.dev-mode=false`, `app.demo-data.enabled=false`.
-5. `CORS_ALLOWED_ORIGINS` and `APP_FRONTEND_URL`: explicit production domain(s) (no `*` wildcard).
-6. `UPLOAD_DIR` (defaults to `/var/crickethub/uploads` in `prod`): mount to persistent storage for user/team uploads.
-7. Rotate any local secrets before deployment.
+- 
+- 
+- 
+- 
+- 
+
+---
+
+## Author
+
+**Srinath** — [GitHub](https://github.com/srinath678-k) · [LinkedIn](https://www.linkedin.com/in/srinath007)
+

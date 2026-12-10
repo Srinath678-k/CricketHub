@@ -3,7 +3,7 @@
    ========================================================================== */
 
 .dashboard-shell {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: 270px 1fr;
   background-color: var(--bg-primary);
@@ -13,7 +13,7 @@
 .sidebar {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   background-color: #080E1A;
   border-right: 1px solid var(--border-subtle);
   display: flex;

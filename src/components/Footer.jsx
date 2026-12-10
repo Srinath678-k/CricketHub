@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Trophy, Globe, Share2, MessageSquare, Mail } from 'lucide-react';
+import DemoLoginButton from './DemoLoginButton';
 import '../styles/components.css';
 
 const PLATFORM_LINKS = [
@@ -99,13 +100,35 @@ export default function Footer() {
                   </Link>
                 </li>
               ))}
+              <li>
+                <DemoLoginButton variant="link" label="Try Demo" />
+              </li>
             </ul>
           </div>
         </div>
 
         <div className="footer__bottom">
           <p>&copy; {currentYear} CricketHub. All rights reserved.</p>
-          <p>Built for the Global Cricket Community</p>
+          <p>
+            Designed &amp; built by Srinath &bull;{' '}
+            <a
+              href="https://github.com/srinath678-k"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="auth-link"
+            >
+              GitHub
+            </a>{' '}
+            &bull;{' '}
+            <a
+              href="https://www.linkedin.com/in/srinath007"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="auth-link"
+            >
+              LinkedIn
+            </a>
+          </p>
         </div>
       </div>
     </footer>

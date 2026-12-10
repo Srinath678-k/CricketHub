@@ -1,7 +1,10 @@
 package com.crickethub.repository;
 
 import com.crickethub.entity.Match;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +16,10 @@ import java.util.Collection;
 import java.util.List;
 
 public interface MatchRepository extends JpaRepository<Match, Long>, JpaSpecificationExecutor<Match> {
+    @Override
+    @EntityGraph(attributePaths = {"team1", "team2", "tournament", "createdBy"})
+    Page<Match> findAll(Specification<Match> spec, Pageable pageable);
+
     List<Match> findByStatusIgnoreCase(String status);
 
     long countByStatusIgnoreCase(String status);

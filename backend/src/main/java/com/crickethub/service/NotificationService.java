@@ -13,12 +13,16 @@ import com.crickethub.exception.ResourceNotFoundException;
 import com.crickethub.repository.NotificationPreferenceRepository;
 import com.crickethub.repository.NotificationRepository;
 import com.crickethub.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -38,24 +42,24 @@ public class NotificationService {
     private final FollowService followService;
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
-    private final NotificationPersistenceService persistenceService;
+    private final TransactionTemplate requiresNewTx;
 
     public NotificationService(
-        NotificationRepository notificationRepository,
-        NotificationPreferenceRepository preferenceRepository,
-        NotificationPreferenceService preferenceService,
-        FollowService followService,
-        UserRepository userRepository,
-        SimpMessagingTemplate messagingTemplate,
-        NotificationPersistenceService persistenceService
-    ) {
+            NotificationRepository notificationRepository,
+            NotificationPreferenceRepository preferenceRepository,
+            NotificationPreferenceService preferenceService,
+            FollowService followService,
+            UserRepository userRepository,
+            SimpMessagingTemplate messagingTemplate,
+            PlatformTransactionManager transactionManager) {
         this.notificationRepository = notificationRepository;
         this.preferenceRepository = preferenceRepository;
         this.preferenceService = preferenceService;
         this.followService = followService;
         this.userRepository = userRepository;
         this.messagingTemplate = messagingTemplate;
-        this.persistenceService = persistenceService;
+        this.requiresNewTx = new TransactionTemplate(transactionManager);
+        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional(readOnly = true)
@@ -63,6 +67,17 @@ public class NotificationService {
         List<Notification> list = (category != null && !category.isBlank() && !"ALL".equalsIgnoreCase(category))
                 ? notificationRepository.findByUserIdAndCategoryIgnoreCaseOrderByCreatedAtDesc(userId, category.trim())
                 : notificationRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        return list.stream().map(this::toDto).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<NotificationSummaryDto> getRecentUserNotifications(Long userId, String category, int limit) {
+        org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0,
+                Math.max(1, limit));
+        List<Notification> list = (category != null && !category.isBlank() && !"ALL".equalsIgnoreCase(category))
+                ? notificationRepository.findByUserIdAndCategoryIgnoreCaseOrderByCreatedAtDesc(userId, category.trim(),
+                        page)
+                : notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, page);
         return list.stream().map(this::toDto).toList();
     }
 
@@ -130,16 +145,18 @@ public class NotificationService {
         n.setEventKey(eventKey);
         n.setRead(false);
 
-        Notification saved = null;
-        if (persistenceService.isUserCommitted(user.getId())) {
-            try {
-                saved = persistenceService.saveIdempotent(n);
-            } catch (org.springframework.dao.DataIntegrityViolationException ex) {
-                // Concurrent duplicate eventKey rolled back inner REQUIRES_NEW tx safely; no-op
-                return null;
-            }
-        } else {
-            saved = notificationRepository.save(n);
+        Notification saved;
+        try {
+            boolean userCommitted = Boolean.TRUE.equals(
+                requiresNewTx.execute(status -> userRepository.existsById(user.getId()))
+            );
+            saved = userCommitted
+                ? requiresNewTx.execute(status -> notificationRepository.saveAndFlush(n))
+                : notificationRepository.saveAndFlush(n);
+        } catch (DataIntegrityViolationException ex) {
+            // Concurrent duplicate eventKey hit unique constraint
+            // uk_notifications_user_event; safe no-op
+            return null;
         }
         if (saved == null) {
             return null;
@@ -455,7 +472,7 @@ public class NotificationService {
             case WICKET -> pref.isWicketAlerts();
             case BOUNDARY, FOUR, SIX -> pref.isBoundaryAlerts();
             case FIFTY, CENTURY -> pref.isPlayerMilestones();
-            case TEAM_UPDATE, FAVORITE_TEAM_UPDATE -> pref.isFavoriteTeamAlerts();
+            case FAVORITE_TEAM_UPDATE, TEAM_UPDATE -> pref.isFavoriteTeamAlerts();
             case FAVORITE_PLAYER_UPDATE -> pref.isFavoritePlayerAlerts();
             case TOURNAMENT_UPDATE -> pref.isTournamentUpdates();
             case COMMUNITY_INTERACTION -> true;
@@ -507,8 +524,18 @@ public class NotificationService {
     }
 
     private boolean isAllowedByPreference(Long userId, NotificationType type) {
-        NotificationPreference pref = preferenceRepository.findByUserId(userId).orElse(null);
-        return isAllowed(pref, type);
+        NotificationPreference pref = preferenceService.getOrCreateEntity(userId);
+        return switch (type) {
+            case MATCH_STARTING_SOON -> pref.isMatchReminders();
+            case MATCH_STARTED, OVER_COMPLETED, INNINGS_COMPLETED, MATCH_COMPLETED, MATCH_RESULT -> pref.isLiveScoreUpdates();
+            case WICKET -> pref.isWicketAlerts();
+            case BOUNDARY, FOUR, SIX -> pref.isBoundaryAlerts();
+            case FIFTY, CENTURY -> pref.isPlayerMilestones();
+            case FAVORITE_TEAM_UPDATE, TEAM_UPDATE -> pref.isFavoriteTeamAlerts();
+            case FAVORITE_PLAYER_UPDATE -> pref.isFavoritePlayerAlerts();
+            case TOURNAMENT_UPDATE -> pref.isTournamentUpdates();
+            case COMMUNITY_INTERACTION -> true;
+        };
     }
 
     private NotificationSummaryDto toDto(Notification n) {

@@ -26,7 +26,8 @@ public class UserService {
                 u.getEmail(),
                 u.getLocation(),
                 u.getAccountRole().name(),
-                u.isActive()
+                u.isActive(),
+                u.getProfilePictureUrl()
             ))
             .toList();
     }

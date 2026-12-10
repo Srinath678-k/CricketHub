@@ -13,6 +13,7 @@ public interface BallDeliveryRepository extends JpaRepository<BallDelivery, Long
     List<BallDelivery> findByInningsIdOrderBySequenceNumberDesc(Long inningsId);
     List<BallDelivery> findByInningsIdOrderBySequenceNumberAsc(Long inningsId);
     Optional<BallDelivery> findTopByInningsIdOrderBySequenceNumberDesc(Long inningsId);
+    Optional<BallDelivery> findByInningsIdAndClientDeliveryId(Long inningsId, String clientDeliveryId);
     boolean existsByInningsIdAndSequenceNumber(Long inningsId, Integer sequenceNumber);
 
     @Query("""

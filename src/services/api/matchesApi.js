@@ -29,3 +29,15 @@ export async function updateMatchStatusApi(id, status, reason) {
   const { data } = await apiClient.patch(`/matches/${id}/status`, { status, reason });
   return data?.data;
 }
+
+export async function fetchMyLiveMatches() {
+  const { data } = await apiClient.get('/matches/my-live');
+  return data?.data || [];
+}
+
+export async function setPlayerOfTheMatchApi(id, playerOfTheMatch) {
+  const { data } = await apiClient.patch(`/matches/${id}/player-of-the-match`, {
+    playerOfTheMatch,
+  });
+  return data?.data;
+}

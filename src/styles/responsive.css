@@ -334,11 +334,25 @@ body {
   .dash-header__menu-btn,
   .team-tab,
   .match-cat-btn,
+  .ball-btn,
   .form-field__input,
   .form-field__select,
   .teams-search-input,
   .teams-filter-select {
     min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* Prevent iOS zoom on mobile form inputs */
+  .form-field__input,
+  .form-field__select,
+  .form-field__textarea,
+  .teams-search-input,
+  .teams-filter-select,
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
 
   /* Compact Navbar Actions on Mobile */

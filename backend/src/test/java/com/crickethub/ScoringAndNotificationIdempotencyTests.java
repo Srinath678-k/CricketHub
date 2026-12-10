@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class PrePhase47ScoringAndIdempotencyTests {
+class ScoringAndNotificationIdempotencyTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -234,7 +234,6 @@ class PrePhase47ScoringAndIdempotencyTests {
         ProductionConfigValidator validator = new ProductionConfigValidator();
         ReflectionTestUtils.setField(validator, "jwtSecret", "short");
         ReflectionTestUtils.setField(validator, "dbPassword", "secret");
-        ReflectionTestUtils.setField(validator, "otpDevMode", false);
         ReflectionTestUtils.setField(validator, "cookieSecure", true);
         ReflectionTestUtils.setField(validator, "demoDataEnabled", false);
         ReflectionTestUtils.setField(validator, "corsAllowedOrigins", "https://srinath678-k.github.io");

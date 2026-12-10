@@ -14,7 +14,7 @@ import SectionTitle from '../components/SectionTitle';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import { useAuth } from '../context/AuthContext';
 import {
-  PHASE15_NOTIFICATION_TYPES,
+  NOTIFICATION_CATEGORIES,
   deleteNotificationApi,
   fetchNotificationsApi,
   markAllNotificationsReadApi,
@@ -134,7 +134,7 @@ export default function Notifications() {
             action={
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                 {isAuthenticated && (
-                  <Link to="/dashboard/notification-settings" className="btn btn-secondary">
+                  <Link to="/dashboard/profile/edit#account" className="btn btn-secondary">
                     <Settings size={16} /> Preferences
                   </Link>
                 )}
@@ -183,7 +183,7 @@ export default function Notifications() {
                     className="teams-filter-select"
                   >
                     <option value="All">All Categories ({notifications.length})</option>
-                    {PHASE15_NOTIFICATION_TYPES.map((cat) => (
+                    {NOTIFICATION_CATEGORIES.map((cat) => (
                       <option key={cat.value} value={cat.value}>
                         {cat.label}
                       </option>
@@ -216,7 +216,7 @@ export default function Notifications() {
                   {filtered.map((item) => {
                     const link = resolveTargetLink(item);
                     const catLabel =
-                      PHASE15_NOTIFICATION_TYPES.find(
+                      NOTIFICATION_CATEGORIES.find(
                         (t) => t.value === (item.notificationType || item.category)
                       )?.label || item.category;
 

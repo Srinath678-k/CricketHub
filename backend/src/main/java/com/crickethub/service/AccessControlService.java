@@ -76,21 +76,26 @@ public class AccessControlService {
         throw new AccessDeniedException("Only the tournament organizer or an administrator can manage this tournament");
     }
 
-    public void assertMatchScoringAuthorized(Match match, Authentication authentication) {
-        if (hasRole(authentication, "ROLE_ADMIN") || hasRole(authentication, "ROLE_SCORER")) return;
-        User user = requireCurrentUser(authentication);
-        if (isAdmin(user)) return;
+    public boolean canScoreMatch(Match match, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) return false;
+        if (hasRole(authentication, "ROLE_ADMIN") || hasRole(authentication, "ROLE_SCORER")) return true;
+        User user = resolveOptionalUser(authentication);
+        if (user == null) return false;
+        if (isAdmin(user)) return true;
         if (match.getCreatedBy() != null && match.getCreatedBy().getId().equals(user.getId())) {
-            return;
+            return true;
         }
         if (match.getTeam1() != null && match.getTeam1().getCaptain() != null
             && match.getTeam1().getCaptain().getId().equals(user.getId())) {
-            return;
+            return true;
         }
-        if (match.getTeam2() != null && match.getTeam2().getCaptain() != null
-            && match.getTeam2().getCaptain().getId().equals(user.getId())) {
-            return;
+        return match.getTeam2() != null && match.getTeam2().getCaptain() != null
+            && match.getTeam2().getCaptain().getId().equals(user.getId());
+    }
+
+    public void assertMatchScoringAuthorized(Match match, Authentication authentication) {
+        if (!canScoreMatch(match, authentication)) {
+            throw new AccessDeniedException("Only a match captain, creator, or administrator can score or edit this match");
         }
-        throw new AccessDeniedException("Only a match captain, creator, or administrator can score or edit this match");
     }
 }

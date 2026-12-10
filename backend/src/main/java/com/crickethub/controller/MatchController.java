@@ -6,6 +6,7 @@ import com.crickethub.dto.MatchRequest;
 import com.crickethub.dto.MatchScorecardDto;
 import com.crickethub.dto.MatchStatusRequest;
 import com.crickethub.dto.MatchSummaryDto;
+import com.crickethub.dto.MyLiveMatchDto;
 import com.crickethub.dto.OverSummaryDto;
 import com.crickethub.dto.PagedResponse;
 import com.crickethub.dto.PartnershipDto;
@@ -72,6 +73,14 @@ public class MatchController {
         );
     }
 
+    @GetMapping("/my-live")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<List<MyLiveMatchDto>>> getMyLiveMatches(Authentication authentication) {
+        return ResponseEntity.ok(
+            ApiResponse.ok("Scorable live matches retrieved", matchService.getMyLiveMatches(authentication))
+        );
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<MatchSummaryDto>> getMatchById(@PathVariable Long id) {
         return ResponseEntity.ok(
@@ -110,6 +119,22 @@ public class MatchController {
     ) {
         return ResponseEntity.ok(
             ApiResponse.ok("Match status updated successfully", matchService.updateMatchStatus(id, request, authentication))
+        );
+    }
+
+    @PatchMapping("/{id}/player-of-the-match")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<MatchSummaryDto>> setPlayerOfTheMatch(
+        Authentication authentication,
+        @PathVariable Long id,
+        @RequestBody Map<String, String> body
+    ) {
+        String potm = body != null ? body.get("playerOfTheMatch") : null;
+        return ResponseEntity.ok(
+            ApiResponse.ok(
+                "Player of the Match updated",
+                matchService.setPlayerOfTheMatch(id, potm, authentication)
+            )
         );
     }
 

@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class Phase43TeamSquadPlayingXiAndFieldingTests {
+class TeamSquadPlayingXiAndFieldingTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -73,19 +73,24 @@ class Phase43TeamSquadPlayingXiAndFieldingTests {
 
     @Test
     @WithMockUser(roles = "PLAYER")
-    void rejectsUnauthorizedTeamCreationAndModification() throws Exception {
+    void allowsAuthenticatedTeamCreationAndRejectsUnauthorizedModification() throws Exception {
         TeamRequest req = new TeamRequest(
-            "Blocked Team " + System.nanoTime(), "BLK", null, "India", "Pune",
-            null, null, null, "T20", "Club", 18, "Blocked"
+            "Player Team " + System.nanoTime(), "PLT", null, "India", "Pune",
+            null, null, null, "T20", "Club", 18, "Created by player"
         );
         mockMvc.perform(post("/api/teams")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isCreated());
 
         mockMvc.perform(put("/api/teams/" + teamA.getId())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/teams/" + teamA.getId() + "/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\":false}"))
             .andExpect(status().isForbidden());
 
         mockMvc.perform(delete("/api/teams/" + teamA.getId()))

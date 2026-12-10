@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class Phase40MatchManagementTests {
+class MatchManagementTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private MatchRepository matchRepository;
@@ -178,7 +178,7 @@ class Phase40MatchManagementTests {
         MvcResult createdRes = mockMvc.perform(post("/api/matches")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                    "matchTitle", "Phase 40 Derby",
+                    "matchTitle", "City Derby",
                     "team1Id", team1.getId(),
                     "team2Id", team2.getId(),
                     "matchDate", "2027-06-01",
@@ -212,7 +212,7 @@ class Phase40MatchManagementTests {
         mockMvc.perform(put("/api/matches/" + matchId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                    "matchTitle", "Phase 40 Derby Updated",
+                    "matchTitle", "City Derby Updated",
                     "team1Id", team1.getId(),
                     "team2Id", team2.getId(),
                     "matchDate", "2027-06-02",
@@ -256,5 +256,57 @@ class Phase40MatchManagementTests {
         // Delete ABANDONED fixture (200)
         mockMvc.perform(delete("/api/matches/" + matchId))
             .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockUser(username = "admin_p40@crickethub.test", roles = {"ADMIN"})
+    void myLiveMatchesAndPlayerOfTheMatchEndpointWork() throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of(
+            "team1Id", team1.getId(),
+            "team2Id", team2.getId(),
+            "matchDate", "2027-07-10",
+            "matchTime", "19:30",
+            "venue", "Chinnaswamy",
+            "format", "T20",
+            "overs", 20
+        ));
+        MvcResult createdRes = mockMvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated())
+            .andReturn();
+        long matchId = objectMapper.readTree(createdRes.getResponse().getContentAsString())
+            .path("data").path("id").asLong();
+
+        mockMvc.perform(patch("/api/matches/" + matchId + "/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"LIVE\"}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/matches/my-live"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[?(@.matchId == " + matchId + ")]").exists());
+
+        mockMvc.perform(patch("/api/matches/" + matchId + "/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\"}"))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/matches/" + matchId + "/player-of-the-match")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"playerOfTheMatch\":\"A. Verma\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.playerOfTheMatch").value("A. Verma"));
+
+        // Invalid 4-digit year outside 2020-2100 rejected (400)
+        String badDateBody = objectMapper.writeValueAsString(Map.of(
+            "team1Id", team1.getId(),
+            "team2Id", team2.getId(),
+            "matchDate", "0026-12-22",
+            "matchTime", "19:30",
+            "venue", "Chinnaswamy",
+            "format", "T20",
+            "overs", 20
+        ));
+        mockMvc.perform(post("/api/matches").contentType(MediaType.APPLICATION_JSON).content(badDateBody))
+            .andExpect(status().isBadRequest());
     }
 }

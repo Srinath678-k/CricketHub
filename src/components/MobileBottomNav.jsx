@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   LogOut,
   Plus,
-  Settings,
   Shield,
   Trophy,
   User,
@@ -16,7 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getInitials } from '../utils/cricketConstants';
+import { fetchMyLiveMatches } from '../services/api/matchesApi';
+import DemoLoginButton from './DemoLoginButton';
+import UserAvatar from './UserAvatar';
 import '../styles/responsive.css';
 
 export default function MobileBottomNav() {
@@ -24,10 +25,29 @@ export default function MobileBottomNav() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [activeSheet, setActiveSheet] = useState(null); // null | 'create' | 'profile'
+  const [myLiveMatch, setMyLiveMatch] = useState(null);
 
   useEffect(() => {
     setActiveSheet(null);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMyLiveMatch(null);
+      return;
+    }
+    let active = true;
+    fetchMyLiveMatches()
+      .then((list) => {
+        if (active) setMyLiveMatch(Array.isArray(list) && list.length > 0 ? list[0] : null);
+      })
+      .catch(() => {
+        if (active) setMyLiveMatch(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, pathname]);
 
   useEffect(() => {
     if (!activeSheet) return undefined;
@@ -59,10 +79,6 @@ export default function MobileBottomNav() {
   };
 
   const handleProfileClick = () => {
-    if (!isAuthenticated) {
-      navigate('/login');
-      return;
-    }
     setActiveSheet((prev) => (prev === 'profile' ? null : 'profile'));
   };
 
@@ -108,6 +124,21 @@ export default function MobileBottomNav() {
           </div>
 
           <div className="mobile-sheet__list">
+            {myLiveMatch && (
+              <Link
+                to={`/matches/${myLiveMatch.matchId}/score`}
+                className="mobile-sheet__item mobile-sheet__item--primary"
+                onClick={() => setActiveSheet(null)}
+              >
+                <Trophy size={19} aria-hidden="true" />
+                <div>
+                  <strong>● Live – Continue Scoring</strong>
+                  <span>
+                    {myLiveMatch.team1Name} vs {myLiveMatch.team2Name} ({myLiveMatch.totalRuns}/{myLiveMatch.totalWickets})
+                  </span>
+                </div>
+              </Link>
+            )}
             <Link
               to="/matches/create"
               className="mobile-sheet__item mobile-sheet__item--primary"
@@ -132,7 +163,7 @@ export default function MobileBottomNav() {
               </div>
             </Link>
 
-            {(isOrganizer || isAdmin) && (
+            {isAuthenticated && (
               <Link
                 to="/tournaments/create"
                 className="mobile-sheet__item"
@@ -159,9 +190,7 @@ export default function MobileBottomNav() {
         >
           <div className="mobile-sheet__header">
             <div className="mobile-sheet__user">
-              <span className="dash-header__avatar" aria-hidden="true">
-                {getInitials(displayName)}
-              </span>
+              <UserAvatar user={user} className="dash-header__avatar" />
               <div style={{ minWidth: 0 }}>
                 <strong className="mobile-sheet__title" style={{ display: 'block' }}>
                   {displayName}
@@ -182,6 +211,33 @@ export default function MobileBottomNav() {
           </div>
 
           <div className="mobile-sheet__list">
+            {!isAuthenticated ? (
+              <>
+                <div style={{ padding: '0.25rem 0' }}>
+                  <DemoLoginButton
+                    variant="primary"
+                    label="Try Demo"
+                    className="auth-submit"
+                    onSuccess={() => setActiveSheet(null)}
+                  />
+                </div>
+                <Link to="/login" className="mobile-sheet__item" onClick={() => setActiveSheet(null)}>
+                  <User size={18} aria-hidden="true" />
+                  <div>
+                    <strong>Login</strong>
+                    <span>Sign in with email &amp; password</span>
+                  </div>
+                </Link>
+                <Link to="/register" className="mobile-sheet__item" onClick={() => setActiveSheet(null)}>
+                  <Users size={18} aria-hidden="true" />
+                  <div>
+                    <strong>Register</strong>
+                    <span>Create a new CricketHub account</span>
+                  </div>
+                </Link>
+              </>
+            ) : (
+            <>
             <Link
               to="/dashboard"
               className="mobile-sheet__item"
@@ -218,18 +274,6 @@ export default function MobileBottomNav() {
               </div>
             </Link>
 
-            <Link
-              to="/dashboard/settings"
-              className="mobile-sheet__item"
-              onClick={() => setActiveSheet(null)}
-            >
-              <Settings size={18} aria-hidden="true" />
-              <div>
-                <strong>Settings</strong>
-                <span>Preferences &amp; alert settings</span>
-              </div>
-            </Link>
-
             {isAdmin && (
               <Link
                 to="/admin"
@@ -255,6 +299,8 @@ export default function MobileBottomNav() {
                 <span>Sign out of CricketHub</span>
               </div>
             </button>
+            </>
+            )}
           </div>
         </div>
       )}

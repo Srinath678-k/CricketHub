@@ -22,19 +22,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class Phase38HardeningTests {
+class RateLimitAndQueryHardeningTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;
     @Autowired private ObjectMapper objectMapper;
 
     @Test
-    void spoofedXForwardedForCannotBypassOtpIpRateLimit() throws Exception {
+    void spoofedXForwardedForCannotBypassRegisterIpRateLimit() throws Exception {
         // Direct client (remoteAddr = 10.38.0.1, not in trustedProxies) spoofs a different X-Forwarded-For every call.
-        // IP limit is 15 per 900s; the 16th request must still be rejected with 429 Too Many Requests.
-        for (int i = 0; i < 15; i++) {
-            String phone = String.format("980000%04d", i);
-            mockMvc.perform(post("/api/auth/otp/request-login")
+        // IP limit is 5 per 60s; the 6th request must still be rejected with 429 Too Many Requests.
+        for (int i = 0; i < 5; i++) {
+            String suffix = "38_" + i + "_" + System.nanoTime();
+            mockMvc.perform(post("/api/auth/register")
                     .with(req -> {
                         req.setRemoteAddr("10.38.0.1");
                         return req;
@@ -42,13 +42,17 @@ class Phase38HardeningTests {
                     .header("X-Forwarded-For", "198.51.100." + (i + 1))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(Map.of(
-                        "countryCode", "+91",
-                        "mobileNumber", phone
+                        "fullName", "Rate User " + i,
+                        "username", "rate_" + suffix,
+                        "email", "rate_" + suffix + "@crickethub.test",
+                        "password", "StrongPass123",
+                        "confirmPassword", "StrongPass123"
                     ))))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
         }
 
-        mockMvc.perform(post("/api/auth/otp/request-login")
+        String suffix6 = "38_6_" + System.nanoTime();
+        mockMvc.perform(post("/api/auth/register")
                 .with(req -> {
                     req.setRemoteAddr("10.38.0.1");
                     return req;
@@ -56,8 +60,11 @@ class Phase38HardeningTests {
                 .header("X-Forwarded-For", "203.0.113.99")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
-                    "countryCode", "+91",
-                    "mobileNumber", "9800009999"
+                    "fullName", "Rate User 6",
+                    "username", "rate_" + suffix6,
+                    "email", "rate_" + suffix6 + "@crickethub.test",
+                    "password", "StrongPass123",
+                    "confirmPassword", "StrongPass123"
                 ))))
             .andExpect(status().isTooManyRequests());
     }

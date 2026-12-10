@@ -5,12 +5,16 @@ import com.crickethub.dto.StartInningsRequest;
 import com.crickethub.entity.Match;
 import com.crickethub.entity.Player;
 import com.crickethub.entity.Team;
+import com.crickethub.repository.InningsRepository;
 import com.crickethub.repository.MatchRepository;
 import com.crickethub.repository.PlayerRepository;
 import com.crickethub.repository.TeamRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,15 +32,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class LiveScoringEngineTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private TeamRepository teamRepository;
+    @Autowired private InningsRepository inningsRepository;
     @Autowired private PlayerRepository playerRepository;
     @Autowired private MatchRepository matchRepository;
 
     @Test
+    @Order(1)
     @WithMockUser(roles = "SCORER")
     void fullInningsScoringExtrasWicketsUndoAndSecondInningsTarget() throws Exception {
         long ts = System.currentTimeMillis();
@@ -153,11 +160,75 @@ class LiveScoringEngineTests {
     }
 
     @Test
+    @Order(2)
     @WithMockUser(roles = "PLAYER")
     void regularPlayerCannotRecordDelivery() throws Exception {
-        mockMvc.perform(post("/api/innings/1/deliveries")
+        Long inningsId = inningsRepository.findAll().stream().findFirst().orElseThrow().getId();
+        mockMvc.perform(post("/api/innings/" + inningsId + "/deliveries")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new RecordDeliveryRequest(1, "NONE", 0, false, null, null, null, null, null, null))))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Order(3)
+    @WithMockUser(roles = "ADMIN")
+    void duplicateClientDeliveryIdIsIdempotentAndLiveScoreIncludesPlayerIds() throws Exception {
+        long ts = System.nanoTime();
+        Team t1 = new Team(); t1.setName("Idem A " + ts); t1.setShortCode("IDA"); t1.setLocation("Pune"); t1.setFormat("T20");
+        t1 = teamRepository.save(t1);
+        Team t2 = new Team(); t2.setName("Idem B " + ts); t2.setShortCode("IDB"); t2.setLocation("Pune"); t2.setFormat("T20");
+        t2 = teamRepository.save(t2);
+
+        Player p1 = new Player(); p1.setFullName("Idem Opener 1"); p1.setPlayingRole("Batsman"); p1.setCurrentTeam(t1); p1 = playerRepository.save(p1);
+        Player p2 = new Player(); p2.setFullName("Idem Opener 2"); p2.setPlayingRole("Batsman"); p2.setCurrentTeam(t1); p2 = playerRepository.save(p2);
+        Player b1 = new Player(); b1.setFullName("Idem Bowler 1"); b1.setPlayingRole("Bowler"); b1.setCurrentTeam(t2); b1 = playerRepository.save(b1);
+
+        Match match = new Match();
+        match.setMatchTitle("Idem A vs Idem B");
+        match.setTeam1(t1);
+        match.setTeam2(t2);
+        match.setFormat("T20");
+        match.setOvers(5);
+        match.setMatchDate(LocalDate.now());
+        match.setMatchTime("19:30");
+        match.setVenue("Pune");
+        match.setStatus("UPCOMING");
+        match = matchRepository.save(match);
+
+        MvcResult startRes = mockMvc.perform(post("/api/matches/" + match.getId() + "/innings/start")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new StartInningsRequest(t1.getId(), t2.getId(), p1.getId(), p2.getId(), b1.getId()))))
+            .andExpect(status().isCreated())
+            .andReturn();
+        long inningsId = objectMapper.readTree(startRes.getResponse().getContentAsString())
+            .path("data").path("activeInningsId").asLong();
+
+        mockMvc.perform(get("/api/matches/" + match.getId() + "/live-score"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.strikerId").value(p1.getId()))
+            .andExpect(jsonPath("$.data.nonStrikerId").value(p2.getId()))
+            .andExpect(jsonPath("$.data.currentBowlerId").value(b1.getId()));
+
+        String clientDeliveryId = "test-uuid-" + ts;
+        RecordDeliveryRequest req = new RecordDeliveryRequest(
+            4, "NONE", 0, false, null, null, null, null, 1, "Driven for four",
+            null, null, clientDeliveryId
+        );
+
+        mockMvc.perform(post("/api/innings/" + inningsId + "/deliveries")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalRuns").value(4))
+            .andExpect(jsonPath("$.data.lastSequenceNumber").value(1));
+
+        // Resending exact same clientDeliveryId must NOT add another ball or fail sequence check
+        mockMvc.perform(post("/api/innings/" + inningsId + "/deliveries")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.totalRuns").value(4))
+            .andExpect(jsonPath("$.data.lastSequenceNumber").value(1));
     }
 }

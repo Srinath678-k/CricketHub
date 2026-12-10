@@ -1,5 +1,7 @@
 package com.crickethub;
 
+import com.crickethub.dto.LoginRequest;
+import com.crickethub.dto.TeamRequest;
 import com.crickethub.dto.TournamentManagementDtos.AdvanceKnockoutRequest;
 import com.crickethub.dto.TournamentManagementDtos.GenerateFixturesRequest;
 import com.crickethub.dto.TournamentManagementDtos.RegistrationStatusRequest;
@@ -8,12 +10,15 @@ import com.crickethub.dto.TournamentManagementDtos.TournamentStatusRequest;
 import com.crickethub.dto.TournamentRequest;
 import com.crickethub.entity.Innings;
 import com.crickethub.entity.Match;
+import com.crickethub.entity.Role;
 import com.crickethub.entity.Team;
 import com.crickethub.entity.Tournament;
+import com.crickethub.entity.User;
 import com.crickethub.repository.InningsRepository;
 import com.crickethub.repository.MatchRepository;
 import com.crickethub.repository.TeamRepository;
 import com.crickethub.repository.TournamentRepository;
+import com.crickethub.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -38,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class Phase44TournamentManagementTests {
+class TournamentManagementTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -46,6 +52,8 @@ class Phase44TournamentManagementTests {
     @Autowired private TournamentRepository tournamentRepository;
     @Autowired private MatchRepository matchRepository;
     @Autowired private InningsRepository inningsRepository;
+    @Autowired private UserRepository userRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
 
     private Team t1;
     private Team t2;
@@ -63,14 +71,164 @@ class Phase44TournamentManagementTests {
         inactiveTeam = createTeam("P44 Inactive " + ts, "I44", false);
     }
 
+    private String createAndLoginUser(String prefix, Role role) throws Exception {
+        long ts = System.nanoTime();
+        String email = prefix + "_" + ts + "@crickethub.test";
+        String rawPass = "Password@123";
+        User user = new User();
+        user.setFullName(prefix + " User");
+        user.setUsername(prefix + "_" + ts);
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(rawPass));
+        user.setAccountRole(role);
+        user.setEmailVerified(true);
+        userRepository.save(user);
+
+        MvcResult loginRes = mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginRequest(email, rawPass))))
+            .andExpect(status().isOk())
+            .andReturn();
+        return objectMapper.readTree(loginRes.getResponse().getContentAsString())
+            .path("data").path("accessToken").asText();
+    }
+
     @Test
-    @WithMockUser(roles = "PLAYER")
-    void rejectsUnauthorizedTournamentManagement() throws Exception {
-        TournamentRequest req = buildTournamentRequest("Blocked Cup " + System.nanoTime(), 4, null);
+    void allowsPlayerOrganizerAndAdminButRejectsOtherPlayers() throws Exception {
+        TournamentRequest req = buildTournamentRequest("Player Cup " + System.nanoTime(), 4, null);
+
+        // Unauthenticated creation is rejected
         mockMvc.perform(post("/api/tournaments")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isUnauthorized());
+
+        String ownerJwt = createAndLoginUser("t_owner", Role.PLAYER);
+        String otherJwt = createAndLoginUser("t_other", Role.PLAYER);
+        String adminJwt = createAndLoginUser("t_admin", Role.ADMIN);
+
+        // Normal PLAYER creates tournament and becomes organizer
+        MvcResult createRes = mockMvc.perform(post("/api/tournaments")
+                .header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.organizerId").isNumber())
+            .andReturn();
+        long tourneyId = objectMapper.readTree(createRes.getResponse().getContentAsString())
+            .path("data").path("id").asLong();
+
+        // Owner updates tournament and status
+        TournamentRequest updReq = buildTournamentRequest("Player Cup Updated " + System.nanoTime(), 4, null);
+        mockMvc.perform(put("/api/tournaments/" + tourneyId)
+                .header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updReq)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/tournaments/" + tourneyId + "/status")
+                .header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new TournamentStatusRequest("ONGOING"))))
+            .andExpect(status().isOk());
+
+        // Owner creates two teams (becoming captain of both), registers & approves them
+        long ownerTeam1Id = objectMapper.readTree(mockMvc.perform(post("/api/teams")
+                .header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new TeamRequest(
+                    "Owner Lions " + System.nanoTime(), "OLN", null, "India", "Mumbai",
+                    null, null, null, "T20", "Club", 18, null
+                ))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString()).path("data").path("id").asLong();
+        long ownerTeam2Id = objectMapper.readTree(mockMvc.perform(post("/api/teams")
+                .header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new TeamRequest(
+                    "Owner Tigers " + System.nanoTime(), "OTG", null, "India", "Pune",
+                    null, null, null, "T20", "Club", 18, null
+                ))))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString()).path("data").path("id").asLong();
+
+        for (long teamId : List.of(ownerTeam1Id, ownerTeam2Id)) {
+            mockMvc.perform(post("/api/tournaments/" + tourneyId + "/teams/register")
+                    .header("Authorization", "Bearer " + ownerJwt)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new TeamRegistrationRequest(teamId))))
+                .andExpect(status().isCreated());
+            mockMvc.perform(patch("/api/tournaments/" + tourneyId + "/teams/" + teamId + "/status")
+                    .header("Authorization", "Bearer " + ownerJwt)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new RegistrationStatusRequest("APPROVED"))))
+                .andExpect(status().isOk());
+        }
+
+        GenerateFixturesRequest genReq = new GenerateFixturesRequest(
+            "SINGLE_ROUND_ROBIN", LocalDate.of(2026, 5, 2), "19:30", "Wankhede", 20, 1
+        );
+        mockMvc.perform(post("/api/tournaments/" + tourneyId + "/fixtures/preview")
+                .header("Authorization", "Bearer " + ownerJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(genReq)))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/tournaments/" + tourneyId + "/standings/recalculate")
+                .header("Authorization", "Bearer " + ownerJwt))
+            .andExpect(status().isOk());
+
+        // Different normal PLAYER gets 403 on every organizer-only endpoint
+        mockMvc.perform(put("/api/tournaments/" + tourneyId)
+                .header("Authorization", "Bearer " + otherJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updReq)))
             .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/tournaments/" + tourneyId + "/status")
+                .header("Authorization", "Bearer " + otherJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new TournamentStatusRequest("ARCHIVED"))))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/tournaments/" + tourneyId + "/teams/" + ownerTeam1Id + "/status")
+                .header("Authorization", "Bearer " + otherJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new RegistrationStatusRequest("REJECTED"))))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/tournaments/" + tourneyId + "/fixtures/preview")
+                .header("Authorization", "Bearer " + otherJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(genReq)))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/tournaments/" + tourneyId + "/fixtures/generate")
+                .header("Authorization", "Bearer " + otherJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(genReq)))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/tournaments/" + tourneyId + "/standings/recalculate")
+                .header("Authorization", "Bearer " + otherJwt))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/tournaments/" + tourneyId + "/knockout/advance")
+                .header("Authorization", "Bearer " + otherJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new AdvanceKnockoutRequest(null, null, null, null, null))))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/tournaments/" + tourneyId)
+                .header("Authorization", "Bearer " + otherJwt))
+            .andExpect(status().isForbidden());
+
+        // ADMIN can still manage someone else's tournament
+        mockMvc.perform(patch("/api/tournaments/" + tourneyId + "/status")
+                .header("Authorization", "Bearer " + adminJwt)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new TournamentStatusRequest("ARCHIVED"))))
+            .andExpect(status().isOk());
     }
 
     @Test

@@ -17,6 +17,7 @@ import com.crickethub.repository.TeamRepository;
 import com.crickethub.repository.TournamentRepository;
 import com.crickethub.repository.TournamentStandingSnapshotRepository;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +44,7 @@ public class TournamentStandingsService {
     private final TournamentStandingSnapshotRepository snapshotRepository;
     private final TournamentFixtureService fixtureService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final AccessControlService accessControl;
 
     public TournamentStandingsService(
         TournamentRepository tournamentRepository,
@@ -51,7 +53,8 @@ public class TournamentStandingsService {
         InningsRepository inningsRepository,
         TournamentStandingSnapshotRepository snapshotRepository,
         TournamentFixtureService fixtureService,
-        SimpMessagingTemplate messagingTemplate
+        SimpMessagingTemplate messagingTemplate,
+        AccessControlService accessControl
     ) {
         this.tournamentRepository = tournamentRepository;
         this.matchRepository = matchRepository;
@@ -60,6 +63,7 @@ public class TournamentStandingsService {
         this.snapshotRepository = snapshotRepository;
         this.fixtureService = fixtureService;
         this.messagingTemplate = messagingTemplate;
+        this.accessControl = accessControl;
     }
 
     @Transactional(readOnly = true)
@@ -210,6 +214,16 @@ public class TournamentStandingsService {
     }
 
     @Transactional
+    public void recordStandingsSnapshotAndBroadcast(Long tournamentId, Authentication authentication) {
+        Tournament tournament = tournamentRepository.findById(tournamentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
+        if (authentication != null) {
+            accessControl.assertTournamentOrganizerOrAdmin(tournament, authentication);
+        }
+        recordStandingsSnapshotAndBroadcast(tournamentId);
+    }
+
+    @Transactional
     public void recordStandingsSnapshotAndBroadcast(Long tournamentId) {
         PointsTableDto table = getPointsTable(tournamentId);
         Tournament tournament = tournamentRepository.findById(tournamentId).orElse(null);
@@ -310,8 +324,20 @@ public class TournamentStandingsService {
 
     @Transactional
     public List<TournamentFixtureDto> advanceKnockoutRound(Long tournamentId, AdvanceKnockoutRequest req) {
+        return advanceKnockoutRound(tournamentId, req, null);
+    }
+
+    @Transactional
+    public List<TournamentFixtureDto> advanceKnockoutRound(
+        Long tournamentId,
+        AdvanceKnockoutRequest req,
+        Authentication authentication
+    ) {
         Tournament tournament = tournamentRepository.findById(tournamentId)
             .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
+        if (authentication != null) {
+            accessControl.assertTournamentOrganizerOrAdmin(tournament, authentication);
+        }
 
         List<Match> allMatches = matchRepository.findByTournamentIdOrderByMatchDateAscMatchTimeAsc(tournamentId);
         String fromStage = (req != null && req.fromStage() != null && !req.fromStage().isBlank())
@@ -354,7 +380,11 @@ public class TournamentStandingsService {
             tournament.getTeams().forEach(t -> teamMap.put(t.getId(), t));
             for (int i = 0; i < qualifiers; i++) {
                 Long tid = table.standings().get(i).teamId();
-                Team t = teamMap.getOrDefault(tid, teamRepository.findById(tid).orElseThrow());
+                Team t = teamMap.get(tid);
+                if (t == null) {
+                    t = teamRepository.findById(tid)
+                        .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + tid));
+                }
                 advancing.add(t);
             }
         } else if ("QUARTER_FINAL".equals(fromStage) || "SEMI_FINAL".equals(fromStage)) {

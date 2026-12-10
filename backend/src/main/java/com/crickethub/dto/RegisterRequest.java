@@ -20,6 +20,7 @@ public record RegisterRequest(
     String email,
 
     @Size(max = 25)
+    @Pattern(regexp = "^$|^[+]?[\\d\\s()-]{7,20}$", message = "Please provide a valid phone number")
     String phone,
 
     @NotBlank(message = "Password is required")

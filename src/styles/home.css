@@ -238,43 +238,9 @@
   font-size: 1.02rem;
 }
 
-.phase-notice {
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  padding: 2rem;
-  max-width: 680px;
-  margin-inline: auto;
-  text-align: center;
-}
-
-.phase-notice__icon {
-  width: 56px;
-  height: 56px;
-  margin-inline: auto;
-  margin-bottom: 1.25rem;
-  border-radius: 14px;
-  background-color: rgba(22, 163, 74, 0.16);
-  border: 1px solid var(--border-accent);
-  color: var(--accent-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.phase-notice__title {
-  font-size: 1.55rem;
-  margin-bottom: 0.75rem;
-}
-
-.phase-notice__desc {
-  color: var(--text-muted);
-  margin-bottom: 1.65rem;
-}
-
 /* NotFound Page */
 .not-found {
-  min-height: calc(100vh - var(--nav-height) - 240px);
+  min-height: calc(100dvh - var(--nav-height) - 240px);
   display: flex;
   align-items: center;
   justify-content: center;

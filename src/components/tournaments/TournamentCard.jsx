@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Calendar, MapPin, Shield, Users } from 'lucide-react';
+import { resolveUploadUrl } from '../../services/api/userProfileApi';
 import '../../styles/tournaments.css';
 
 function getRegBadgeClass(regStatus) {
@@ -9,6 +11,7 @@ function getRegBadgeClass(regStatus) {
 }
 
 export default function TournamentCard({ tournament }) {
+  const [logoFailed, setLogoFailed] = useState(false);
   const approvedCount = Array.isArray(tournament.participatingTeams)
     ? tournament.participatingTeams.length
     : 0;
@@ -29,8 +32,12 @@ export default function TournamentCard({ tournament }) {
             className={`tournament-card__logo team-card__crest--${tournament.theme || 'emerald'}`}
             aria-hidden="true"
           >
-            {tournament.logoUrl ? (
-              <img src={tournament.logoUrl} alt={`${tournament.name} logo`} />
+            {tournament.logoUrl && !logoFailed ? (
+              <img
+                src={resolveUploadUrl(tournament.logoUrl)}
+                alt={`${tournament.name} logo`}
+                onError={() => setLogoFailed(true)}
+              />
             ) : (
               tournament.shortCode
             )}

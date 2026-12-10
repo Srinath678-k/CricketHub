@@ -166,8 +166,16 @@ public class TeamService {
 
     @Transactional
     public TeamSummaryDto setTeamStatus(Long id, boolean active) {
+        return setTeamStatus(id, active, null);
+    }
+
+    @Transactional
+    public TeamSummaryDto setTeamStatus(Long id, boolean active, Authentication authentication) {
         Team team = teamRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + id));
+        if (authentication != null) {
+            accessControl.assertTeamCaptainOrAdmin(team, authentication);
+        }
         team.setActive(active);
         return toDto(teamRepository.save(team), true);
     }

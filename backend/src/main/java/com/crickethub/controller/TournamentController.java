@@ -41,207 +41,200 @@ import java.util.List;
 @RequestMapping("/api/tournaments")
 public class TournamentController {
 
-    private final TournamentService tournamentService;
-    private final TournamentFixtureService fixtureService;
-    private final TournamentStandingsService standingsService;
+        private final TournamentService tournamentService;
+        private final TournamentFixtureService fixtureService;
+        private final TournamentStandingsService standingsService;
 
-    public TournamentController(
-        TournamentService tournamentService,
-        TournamentFixtureService fixtureService,
-        TournamentStandingsService standingsService
-    ) {
-        this.tournamentService = tournamentService;
-        this.fixtureService = fixtureService;
-        this.standingsService = standingsService;
-    }
+        public TournamentController(
+                        TournamentService tournamentService,
+                        TournamentFixtureService fixtureService,
+                        TournamentStandingsService standingsService) {
+                this.tournamentService = tournamentService;
+                this.fixtureService = fixtureService;
+                this.standingsService = standingsService;
+        }
 
-    @GetMapping
-    public ResponseEntity<ApiResponse<PagedResponse<TournamentSummaryDto>>> getTournaments(
-        @RequestParam(required = false) String search,
-        @RequestParam(required = false) String format,
-        @RequestParam(required = false) String status,
-        @RequestParam(required = false) String season,
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "12") int size,
-        @RequestParam(defaultValue = "startDate") String sortBy,
-        @RequestParam(defaultValue = "asc") String sortDir
-    ) {
-        return ResponseEntity.ok(
-            ApiResponse.ok(
-                "Tournaments retrieved successfully",
-                tournamentService.getTournaments(search, format, status, season, page, size, sortBy, sortDir)
-            )
-        );
-    }
+        @GetMapping
+        public ResponseEntity<ApiResponse<PagedResponse<TournamentSummaryDto>>> getTournaments(
+                        @RequestParam(required = false) String search,
+                        @RequestParam(required = false) String format,
+                        @RequestParam(required = false) String status,
+                        @RequestParam(required = false) String season,
+                        @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(defaultValue = "12") int size,
+                        @RequestParam(defaultValue = "startDate") String sortBy,
+                        @RequestParam(defaultValue = "asc") String sortDir) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok(
+                                                "Tournaments retrieved successfully",
+                                                tournamentService.getTournaments(search, format, status, season, page,
+                                                                size, sortBy, sortDir)));
+        }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<ApiResponse<TournamentSummaryDto>> getTournamentById(@PathVariable Long id) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament retrieved successfully", tournamentService.getTournamentById(id))
-        );
-    }
+        @GetMapping("/{id}")
+        public ResponseEntity<ApiResponse<TournamentSummaryDto>> getTournamentById(@PathVariable Long id) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament retrieved successfully",
+                                                tournamentService.getTournamentById(id)));
+        }
 
-    @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<TournamentSummaryDto>> createTournament(
-        Authentication authentication,
-        @Valid @RequestBody TournamentRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok("Tournament created successfully", tournamentService.createTournament(request, authentication)));
-    }
+        @PostMapping
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<TournamentSummaryDto>> createTournament(
+                        Authentication authentication,
+                        @Valid @RequestBody TournamentRequest request) {
+                return ResponseEntity.status(HttpStatus.CREATED)
+                                .body(ApiResponse.ok("Tournament created successfully",
+                                                tournamentService.createTournament(request, authentication)));
+        }
 
-    @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<TournamentSummaryDto>> updateTournament(
-        Authentication authentication,
-        @PathVariable Long id,
-        @Valid @RequestBody TournamentRequest request
-    ) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament updated successfully", tournamentService.updateTournament(id, request, authentication))
-        );
-    }
+        @PutMapping("/{id}")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<TournamentSummaryDto>> updateTournament(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @Valid @RequestBody TournamentRequest request) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament updated successfully",
+                                                tournamentService.updateTournament(id, request, authentication)));
+        }
 
-    @PatchMapping("/{id}/status")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<TournamentSummaryDto>> setTournamentStatus(
-        @PathVariable Long id,
-        @Valid @RequestBody TournamentStatusRequest request
-    ) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament status updated", tournamentService.setTournamentStatus(id, request.status()))
-        );
-    }
+        @PatchMapping("/{id}/status")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<TournamentSummaryDto>> setTournamentStatus(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @Valid @RequestBody TournamentStatusRequest request) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament status updated",
+                                                tournamentService.setTournamentStatus(id, request.status(), authentication)));
+        }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> deleteTournament(
-        Authentication authentication,
-        @PathVariable Long id
-    ) {
-        tournamentService.deleteTournament(id, authentication);
-        return ResponseEntity.ok(ApiResponse.ok("Tournament deleted successfully", null));
-    }
+        @DeleteMapping("/{id}")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<Void>> deleteTournament(
+                        Authentication authentication,
+                        @PathVariable Long id) {
+                tournamentService.deleteTournament(id, authentication);
+                return ResponseEntity.ok(ApiResponse.ok("Tournament deleted successfully", null));
+        }
 
-    @GetMapping("/{id}/teams")
-    public ResponseEntity<ApiResponse<List<TeamRegistrationDto>>> getTeamRegistrations(@PathVariable Long id) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament team registrations retrieved", tournamentService.getTeamRegistrations(id))
-        );
-    }
+        @GetMapping("/{id}/teams")
+        public ResponseEntity<ApiResponse<List<TeamRegistrationDto>>> getTeamRegistrations(@PathVariable Long id) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament team registrations retrieved",
+                                                tournamentService.getTeamRegistrations(id)));
+        }
 
-    @PostMapping("/{id}/teams/register")
-    public ResponseEntity<ApiResponse<TeamRegistrationDto>> registerTeam(
-        Authentication authentication,
-        @PathVariable Long id,
-        @Valid @RequestBody TeamRegistrationRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok("Team registered for tournament", tournamentService.registerTeam(id, request.teamId(), authentication)));
-    }
+        @PostMapping("/{id}/teams/register")
+        public ResponseEntity<ApiResponse<TeamRegistrationDto>> registerTeam(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @Valid @RequestBody TeamRegistrationRequest request) {
+                return ResponseEntity.status(HttpStatus.CREATED)
+                                .body(ApiResponse.ok("Team registered for tournament",
+                                                tournamentService.registerTeam(id, request.teamId(), authentication)));
+        }
 
-    @PatchMapping("/{id}/teams/{teamId}/status")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<TeamRegistrationDto>> reviewTeamRegistration(
-        @PathVariable Long id,
-        @PathVariable Long teamId,
-        @Valid @RequestBody RegistrationStatusRequest request
-    ) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Team registration updated", tournamentService.reviewTeamRegistration(id, teamId, request.status()))
-        );
-    }
+        @PatchMapping("/{id}/teams/{teamId}/status")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<TeamRegistrationDto>> reviewTeamRegistration(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @PathVariable Long teamId,
+                        @Valid @RequestBody RegistrationStatusRequest request) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Team registration updated", tournamentService.reviewTeamRegistration(id,
+                                                teamId, request.status(), authentication)));
+        }
 
-    @GetMapping("/{id}/fixtures")
-    public ResponseEntity<ApiResponse<List<TournamentFixtureDto>>> getFixtures(
-        @PathVariable Long id,
-        @RequestParam(required = false) String status,
-        @RequestParam(required = false) Long teamId,
-        @RequestParam(required = false) String stage
-    ) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament fixtures retrieved", fixtureService.getTournamentFixtures(id, status, teamId, stage))
-        );
-    }
+        @GetMapping("/{id}/fixtures")
+        public ResponseEntity<ApiResponse<List<TournamentFixtureDto>>> getFixtures(
+                        @PathVariable Long id,
+                        @RequestParam(required = false) String status,
+                        @RequestParam(required = false) Long teamId,
+                        @RequestParam(required = false) String stage) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament fixtures retrieved",
+                                                fixtureService.getTournamentFixtures(id, status, teamId, stage)));
+        }
 
-    @PostMapping("/{id}/fixtures")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<TournamentFixtureDto>> createFixture(
-        Authentication authentication,
-        @PathVariable Long id,
-        @Valid @RequestBody CreateFixtureRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok("Fixture created successfully", fixtureService.createFixture(id, request, authentication)));
-    }
+        @PostMapping("/{id}/fixtures")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<TournamentFixtureDto>> createFixture(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @Valid @RequestBody CreateFixtureRequest request) {
+                return ResponseEntity.status(HttpStatus.CREATED)
+                                .body(ApiResponse.ok("Fixture created successfully",
+                                                fixtureService.createFixture(id, request, authentication)));
+        }
 
-    @PostMapping("/{id}/fixtures/preview")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<FixturePreviewDto>> previewFixtures(
-        @PathVariable Long id,
-        @Valid @RequestBody GenerateFixturesRequest request
-    ) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Fixture draft generated", fixtureService.previewGeneratedFixtures(id, request))
-        );
-    }
+        @PostMapping("/{id}/fixtures/preview")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<FixturePreviewDto>> previewFixtures(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @Valid @RequestBody GenerateFixturesRequest request) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Fixture draft generated",
+                                                fixtureService.previewGeneratedFixtures(id, request, authentication)));
+        }
 
-    @PostMapping("/{id}/fixtures/generate")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<List<TournamentFixtureDto>>> generateAndPublishFixtures(
-        Authentication authentication,
-        @PathVariable Long id,
-        @Valid @RequestBody GenerateFixturesRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok("Fixtures generated and published", fixtureService.generateAndPublishFixtures(id, request, authentication)));
-    }
+        @PostMapping("/{id}/fixtures/generate")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<List<TournamentFixtureDto>>> generateAndPublishFixtures(
+                        Authentication authentication,
+                        @PathVariable Long id,
+                        @Valid @RequestBody GenerateFixturesRequest request) {
+                return ResponseEntity.status(HttpStatus.CREATED)
+                                .body(ApiResponse.ok("Fixtures generated and published", fixtureService
+                                                .generateAndPublishFixtures(id, request, authentication)));
+        }
 
-    @GetMapping("/{id}/points-table")
-    public ResponseEntity<ApiResponse<PointsTableDto>> getPointsTable(@PathVariable Long id) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Points table retrieved", standingsService.getPointsTable(id))
-        );
-    }
+        @GetMapping("/{id}/points-table")
+        public ResponseEntity<ApiResponse<PointsTableDto>> getPointsTable(@PathVariable Long id) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Points table retrieved", standingsService.getPointsTable(id)));
+        }
 
-    @GetMapping("/{id}/standings")
-    public ResponseEntity<ApiResponse<PointsTableDto>> getStandings(@PathVariable Long id) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament standings retrieved", standingsService.getPointsTable(id))
-        );
-    }
+        @GetMapping("/{id}/standings")
+        public ResponseEntity<ApiResponse<PointsTableDto>> getStandings(@PathVariable Long id) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament standings retrieved", standingsService.getPointsTable(id)));
+        }
 
-    @PostMapping("/{id}/standings/recalculate")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<PointsTableDto>> recalculateStandings(@PathVariable Long id) {
-        standingsService.recordStandingsSnapshotAndBroadcast(id);
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament standings recalculated", standingsService.getPointsTable(id))
-        );
-    }
+        @PostMapping("/{id}/standings/recalculate")
+        @PreAuthorize("isAuthenticated()")
+        public ResponseEntity<ApiResponse<PointsTableDto>> recalculateStandings(
+                        Authentication authentication,
+                        @PathVariable Long id) {
+                standingsService.recordStandingsSnapshotAndBroadcast(id, authentication);
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament standings recalculated",
+                                                standingsService.getPointsTable(id)));
+        }
 
-    @GetMapping("/{id}/overview")
-    public ResponseEntity<ApiResponse<TournamentOverviewDto>> getOverview(@PathVariable Long id) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Tournament overview retrieved", standingsService.getOverview(id))
-        );
-    }
+        @GetMapping("/{id}/overview")
+        public ResponseEntity<ApiResponse<TournamentOverviewDto>> getOverview(@PathVariable Long id) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Tournament overview retrieved", standingsService.getOverview(id)));
+        }
 
-    @GetMapping("/{id}/bracket")
-    public ResponseEntity<ApiResponse<KnockoutBracketDto>> getBracket(@PathVariable Long id) {
-        return ResponseEntity.ok(
-            ApiResponse.ok("Knockout bracket retrieved", standingsService.getBracket(id))
-        );
-    }
+        @GetMapping("/{id}/bracket")
+        public ResponseEntity<ApiResponse<KnockoutBracketDto>> getBracket(@PathVariable Long id) {
+                return ResponseEntity.ok(
+                                ApiResponse.ok("Knockout bracket retrieved", standingsService.getBracket(id)));
+        }
 
     @PostMapping("/{id}/knockout/advance")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<List<TournamentFixtureDto>>> advanceKnockout(
+        Authentication authentication,
         @PathVariable Long id,
-        @RequestBody(required = false) AdvanceKnockoutRequest request
+        @Valid @RequestBody(required = false) AdvanceKnockoutRequest request
     ) {
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok("Next knockout round generated", standingsService.advanceKnockoutRound(id, request)));
+            .body(ApiResponse.ok("Next knockout round generated", standingsService.advanceKnockoutRound(id, request, authentication)));
     }
 }

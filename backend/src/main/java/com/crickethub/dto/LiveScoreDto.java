@@ -26,18 +26,22 @@ public record LiveScoreDto(
     Integer byes,
     Integer legByes,
     Integer totalExtras,
+    Long strikerId,
     String strikerName,
     Integer strikerRuns,
     Integer strikerBalls,
+    Long nonStrikerId,
     String nonStrikerName,
     Integer nonStrikerRuns,
     Integer nonStrikerBalls,
+    Long currentBowlerId,
     String currentBowlerName,
     Integer currentBowlerWickets,
     Integer currentBowlerRuns,
     String currentBowlerOvers,
     Integer lastSequenceNumber,
     List<String> recentBalls,
-    List<BallDeliveryDto> recentCommentary
+    List<BallDeliveryDto> recentCommentary,
+    boolean freeHit
 ) {
 }

@@ -29,11 +29,11 @@ class AuthControllerTests {
 
     @Test
     void fullAuthLifecycleAndTokenRevocation() throws Exception {
-        String email = "phase9_" + System.currentTimeMillis() + "@crickethub.test";
-        String username = "p9user_" + System.currentTimeMillis();
+        String email = "auth_test_" + System.currentTimeMillis() + "@crickethub.test";
+        String username = "authuser_" + System.currentTimeMillis();
 
         RegisterRequest registerReq = new RegisterRequest(
-            "Phase Nine Tester",
+            "Auth Tester",
             username,
             email,
             "+61412345678",

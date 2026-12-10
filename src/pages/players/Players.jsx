@@ -329,10 +329,20 @@ export default function Players() {
                   <div className="team-card__header">
                     <div className="team-card__crest team-card__crest--emerald">
                       {p.profileImageUrl ? (
-                        <img src={resolveUploadUrl(p.profileImageUrl)} alt={p.fullName} />
-                      ) : (
-                        getInitials(p.fullName)
-                      )}
+                        <img
+                          src={resolveUploadUrl(p.profileImageUrl)}
+                          alt={p.fullName}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                            if (e.currentTarget.nextSibling) {
+                              e.currentTarget.nextSibling.style.display = 'inline';
+                            }
+                          }}
+                        />
+                      ) : null}
+                      <span style={{ display: p.profileImageUrl ? 'none' : 'inline' }}>
+                        {getInitials(p.fullName)}
+                      </span>
                     </div>
                     <div>
                       <h2 className="team-card__name">{p.fullName}</h2>

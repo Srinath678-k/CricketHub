@@ -1,18 +1,12 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarPlus, Menu, Pencil, Search, Settings, Trophy } from 'lucide-react';
-import { getInitials } from '../../utils/cricketConstants';
-import { resolveUploadUrl } from '../../services/api/userProfileApi';
+import { CalendarPlus, Menu, Pencil, Search, Trophy } from 'lucide-react';
 import NotificationBell from '../NotificationBell';
+import UserAvatar from '../UserAvatar';
 import '../../styles/dashboard.css';
 import '../../styles/notifications.css';
 
 export default function DashboardHeader({ title, subtitle, profile, onOpenSidebar }) {
-  const [avatarBroken, setAvatarBroken] = useState(false);
   const displayName = profile?.fullName?.trim() || 'CricketHub Player';
-  const avatarSrc = !avatarBroken
-    ? resolveUploadUrl(profile?.profilePictureUrl || profile?.avatarUrl)
-    : '';
 
   return (
     <header className="dash-header">
@@ -55,15 +49,6 @@ export default function DashboardHeader({ title, subtitle, profile, onOpenSideba
 
         <NotificationBell />
 
-        <Link
-          to="/dashboard/settings"
-          className="nav-icon-btn dash-header__settings-btn"
-          aria-label="Settings"
-          title="Settings"
-        >
-          <Settings size={18} />
-        </Link>
-
         <Link to="/dashboard/profile/edit" className="btn btn-secondary">
           <Pencil size={15} />
           <span>Edit Profile</span>
@@ -75,13 +60,7 @@ export default function DashboardHeader({ title, subtitle, profile, onOpenSideba
           title="View My Profile"
           aria-label="My Profile"
         >
-          <span className="dash-header__avatar">
-            {avatarSrc ? (
-              <img src={avatarSrc} alt={displayName} onError={() => setAvatarBroken(true)} />
-            ) : (
-              getInitials(displayName)
-            )}
-          </span>
+          <UserAvatar user={profile} className="dash-header__avatar" />
           <span className="dash-header__name">{displayName}</span>
         </Link>
       </div>

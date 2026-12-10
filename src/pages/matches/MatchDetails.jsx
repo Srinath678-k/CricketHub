@@ -23,9 +23,17 @@ import LoadingSkeleton from '../../components/LoadingSkeleton';
 import Modal from '../../components/Modal';
 import { mapScorecardDto } from '../../utils/scorecardMapper';
 import { useAuth } from '../../context/AuthContext';
-import { deleteMatchApi, fetchMatchById, updateMatchApi, updateMatchStatusApi } from '../../services/api/matchesApi';
+import { useToast } from '../../context/ToastContext';
+import {
+  deleteMatchApi,
+  fetchMatchById,
+  setPlayerOfTheMatchApi,
+  updateMatchApi,
+  updateMatchStatusApi,
+} from '../../services/api/matchesApi';
 import { exportMatchReport, exportScorecardCsv } from '../../utils/reportExport';
 import { fetchLiveScore } from '../../services/api/scoringApi';
+import { subscribeToLiveScore } from '../../services/liveSocketService';
 import { fetchTeamById } from '../../services/api/teamsApi';
 import { recordUserActivityApi } from '../../services/api/userProfileApi';
 import {
@@ -56,6 +64,7 @@ export default function MatchDetails() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { isAuthenticated, isAdmin, isScorer, isCaptainOf, user } = useAuth();
+  const toast = useToast();
 
   const [match, setMatch] = useState(null);
   const [matchScorecard, setMatchScorecard] = useState(null);
@@ -82,6 +91,8 @@ export default function MatchDetails() {
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [rescheduleVenue, setRescheduleVenue] = useState('');
   const [rescheduling, setRescheduling] = useState(false);
+  const [potmSelection, setPotmSelection] = useState('');
+  const [savingPotm, setSavingPotm] = useState(false);
 
   const canManageScoring = Boolean(
     isAdmin ||
@@ -145,6 +156,22 @@ export default function MatchDetails() {
       active = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!id || match?.status !== 'LIVE') return undefined;
+    let active = true;
+    const unsubscribe = subscribeToLiveScore(id, (updatedLive) => {
+      if (!active || !updatedLive) return;
+      setLiveScore(updatedLive);
+      fetchMatchScorecard(id).then((sc) => {
+        if (active && sc) setMatchScorecard(sc);
+      }).catch(() => {});
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [id, match?.status]);
 
   if (loading) {
     return (
@@ -351,13 +378,35 @@ export default function MatchDetails() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => {
-                if (navigator.share) {
-                  navigator.share({ title: match.matchTitle || 'CricketHub Match', url: window.location.href }).catch(() => {});
-                } else {
-                  navigator.clipboard?.writeText(window.location.href);
-                  setSquadFeedback({ type: 'success', message: 'Match link copied to clipboard.' });
+              onClick={async () => {
+                const url = window.location.href;
+                let text = `🏏 ${match.matchTitle || `${match.team1Name} vs ${match.team2Name}`} on CricketHub`;
+                if (match.status === 'LIVE' && liveScore?.battingTeamName) {
+                  const otherTeam =
+                    liveScore.battingTeamName === match.team1Name ? match.team2Name : match.team1Name;
+                  text = `🏏 ${liveScore.battingTeamName} ${liveScore.totalRuns ?? 0}/${liveScore.totalWickets ?? 0} (${liveScore.oversCompleted || '0.0'}) vs ${otherTeam} — watch live on CricketHub`;
+                } else if (match.status === 'COMPLETED' && match.resultSummary) {
+                  text = `🏏 ${match.resultSummary} — CricketHub`;
                 }
+                if (navigator.share) {
+                  try {
+                    await navigator.share({
+                      title: match.matchTitle || 'CricketHub Match',
+                      text,
+                      url,
+                    });
+                    return;
+                  } catch {
+                    // Fallback to clipboard if user cancels or share fails
+                  }
+                }
+                try {
+                  await navigator.clipboard?.writeText(`${text} ${url}`);
+                } catch {
+                  // Ignore clipboard errors
+                }
+                toast?.showToast?.('Link copied');
+                setSquadFeedback({ type: 'success', message: 'Link copied' });
               }}
             >
               <Share2 size={16} /> Share
@@ -421,6 +470,88 @@ export default function MatchDetails() {
 
         {activeTab === 'overview' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            {match.status === 'LIVE' && liveScore && liveScore.battingTeamName && (
+              <section className="dash-panel" aria-label="Live Match Tracker">
+                <div className="dash-panel__header">
+                  <h2 className="dash-panel__title" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="match-card__status match-status--live">
+                      <span className="match-card__status-dot" aria-hidden="true" />
+                      LIVE
+                    </span>
+                    {liveScore.battingTeamName}: {liveScore.totalRuns ?? 0}/{liveScore.totalWickets ?? 0} ({liveScore.oversCompleted || '0.0'} ov)
+                  </h2>
+                  <span className="dash-badge dash-badge--neutral">
+                    CRR: {Number(liveScore.currentRunRate || 0).toFixed(2)}
+                  </span>
+                </div>
+
+                {liveScore.targetRuns != null && (
+                  <div className="stats-grid" style={{ marginBottom: '0.85rem' }}>
+                    <div className="stat-card">
+                      <span className="stat-card__label">Target</span>
+                      <strong className="stat-card__value">{liveScore.targetRuns}</strong>
+                    </div>
+                    <div className="stat-card">
+                      <span className="stat-card__label">Runs Needed</span>
+                      <strong className="stat-card__value">
+                        {Math.max(0, liveScore.targetRuns - (liveScore.totalRuns || 0))}
+                      </strong>
+                    </div>
+                    <div className="stat-card">
+                      <span className="stat-card__label">Balls Left</span>
+                      <strong className="stat-card__value">
+                        {Math.max(0, (liveScore.oversLimit || match.overs || 20) * 6 - (liveScore.totalLegalBalls || 0))}
+                      </strong>
+                    </div>
+                    <div className="stat-card">
+                      <span className="stat-card__label">Required RR</span>
+                      <strong className="stat-card__value">
+                        {liveScore.requiredRunRate != null ? Number(liveScore.requiredRunRate).toFixed(2) : '0.00'}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+
+                <div className="info-list" style={{ marginBottom: '0.85rem' }}>
+                  {liveScore.strikerName && (
+                    <div className="info-row">
+                      <span className="info-row__label">Striker*</span>
+                      <span className="info-row__value">
+                        {liveScore.strikerName} {liveScore.strikerRuns ?? 0}({liveScore.strikerBalls ?? 0})
+                      </span>
+                    </div>
+                  )}
+                  {liveScore.nonStrikerName && (
+                    <div className="info-row">
+                      <span className="info-row__label">Non-Striker</span>
+                      <span className="info-row__value">
+                        {liveScore.nonStrikerName} {liveScore.nonStrikerRuns ?? 0}({liveScore.nonStrikerBalls ?? 0})
+                      </span>
+                    </div>
+                  )}
+                  {liveScore.currentBowlerName && (
+                    <div className="info-row">
+                      <span className="info-row__label">Bowler</span>
+                      <span className="info-row__value">
+                        {liveScore.currentBowlerName} ({liveScore.currentBowlerWickets ?? 0}/{liveScore.currentBowlerRuns ?? 0}, {liveScore.currentBowlerOvers || '0.0'} ov)
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {(liveScore.recentBalls || []).length > 0 && (
+                  <div className="recent-balls-row" aria-label="Last 6 balls">
+                    <span className="recent-balls-label">Last 6 balls:</span>
+                    {liveScore.recentBalls.slice(-6).map((b, idx) => (
+                      <span key={`${b}-${idx}`} className="ball-chip">
+                        {b}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
             <section className="dash-panel">
               <h2 className="dash-panel__title">Match Summary</h2>
               <p className="info-bio">{match.resultSummary || match.description || 'Official CricketHub match fixture.'}</p>
@@ -465,7 +596,53 @@ export default function MatchDetails() {
                     <span className="info-row__value">{match.winningTeamName}</span>
                   </div>
                 )}
+                {match.playerOfTheMatch && (
+                  <div className="info-row">
+                    <span className="info-row__label"><Award size={14} /> Player of the Match</span>
+                    <span className="info-row__value">{match.playerOfTheMatch}</span>
+                  </div>
+                )}
               </div>
+
+              {match.status === 'COMPLETED' && !match.playerOfTheMatch && canManageScoring && (
+                <div style={{ marginTop: '1rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <select
+                    className="teams-filter-select"
+                    value={potmSelection}
+                    onChange={(e) => setPotmSelection(e.target.value)}
+                    aria-label="Select Player of the Match"
+                  >
+                    <option value="">Select Player of the Match...</option>
+                    {[
+                      ...(team1Detail?.players || team1Detail?.squadPlayers || []),
+                      ...(team2Detail?.players || team2Detail?.squadPlayers || []),
+                    ].map((p) => (
+                      <option key={p.id} value={p.fullName}>
+                        {p.fullName}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={!potmSelection || savingPotm}
+                    onClick={async () => {
+                      setSavingPotm(true);
+                      try {
+                        const updated = await setPlayerOfTheMatchApi(match.id, potmSelection);
+                        setMatch(updated);
+                        toast?.showToast?.('Player of the Match saved');
+                      } catch (err) {
+                        setSquadFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to set Player of the Match.' });
+                      } finally {
+                        setSavingPotm(false);
+                      }
+                    }}
+                  >
+                    {savingPotm ? 'Saving...' : 'Save POTM'}
+                  </button>
+                </div>
+              )}
             </section>
 
             {(matchScorecard?.innings || []).length > 0 && (
@@ -815,6 +992,16 @@ export default function MatchDetails() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if (rescheduling) return;
+            const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rescheduleDate || '');
+            const yr = dateMatch ? Number(dateMatch[1]) : 0;
+            if (!dateMatch || yr < 2020 || yr > 2100) {
+              setSquadFeedback({
+                type: 'error',
+                message: 'Match date year must be 4 digits between 2020 and 2100.',
+              });
+              return;
+            }
             setRescheduling(true);
             try {
               const updated = await updateMatchApi(match.id, {
@@ -853,6 +1040,8 @@ export default function MatchDetails() {
             <input
               type="date"
               required
+              min="2020-01-01"
+              max="2100-12-31"
               value={rescheduleDate}
               onChange={(e) => setRescheduleDate(e.target.value)}
               className="auth-input"

@@ -318,10 +318,20 @@ export default function TeamDetails() {
           <div className="team-hero__left">
             <div className="team-hero__logo team-card__crest--emerald">
               {logoSrc ? (
-                <img src={logoSrc} alt={`${team.name} logo`} />
-              ) : (
-                team.shortCode || getInitials(team.name)
-              )}
+                <img
+                  src={logoSrc}
+                  alt={`${team.name} logo`}
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    if (e.currentTarget.nextSibling) {
+                      e.currentTarget.nextSibling.style.display = 'inline';
+                    }
+                  }}
+                />
+              ) : null}
+              <span style={{ display: logoSrc ? 'none' : 'inline' }}>
+                {team.shortCode || getInitials(team.name)}
+              </span>
             </div>
             <div>
               <h1 className="team-hero__title">{team.name}</h1>
@@ -449,7 +459,7 @@ export default function TeamDetails() {
               <div className="dash-panel">
                 <div className="dash-panel__header">
                   <h2 className="dash-panel__title">Manage Squad &amp; Leadership</h2>
-                  {isAdmin && (
+                  {canManageSquad && (
                     <button
                       type="button"
                       className="btn btn-sm btn-secondary"

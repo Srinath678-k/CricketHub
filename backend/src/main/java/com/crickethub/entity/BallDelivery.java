@@ -13,7 +13,8 @@ import java.time.Instant;
 @Table(
     name = "ball_deliveries",
     uniqueConstraints = {
-        @UniqueConstraint(name = "uk_innings_sequence", columnNames = {"innings_id", "sequence_number"})
+        @UniqueConstraint(name = "uk_innings_sequence", columnNames = {"innings_id", "sequence_number"}),
+        @UniqueConstraint(name = "uk_innings_client_delivery", columnNames = {"innings_id", "client_delivery_id"})
     }
 )
 public class BallDelivery extends BaseEntity {
@@ -85,6 +86,9 @@ public class BallDelivery extends BaseEntity {
     @Column(name = "maiden_awarded", nullable = false)
     private boolean maidenAwarded = false;
 
+    @Column(name = "client_delivery_id", length = 64)
+    private String clientDeliveryId;
+
     public Innings getInnings() { return innings; }
     public void setInnings(Innings innings) { this.innings = innings; }
 
@@ -144,4 +148,7 @@ public class BallDelivery extends BaseEntity {
 
     public boolean isMaidenAwarded() { return maidenAwarded; }
     public void setMaidenAwarded(boolean maidenAwarded) { this.maidenAwarded = maidenAwarded; }
+
+    public String getClientDeliveryId() { return clientDeliveryId; }
+    public void setClientDeliveryId(String clientDeliveryId) { this.clientDeliveryId = clientDeliveryId; }
 }

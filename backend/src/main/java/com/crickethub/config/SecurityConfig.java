@@ -39,6 +39,14 @@ public class SecurityConfig {
         http
             .csrf(AbstractHttpConfigurer::disable)
             .cors(Customizer.withDefaults())
+            .headers(headers -> headers
+                .contentTypeOptions(Customizer.withDefaults())
+                .frameOptions(frame -> frame.deny())
+                .referrerPolicy(ref -> ref.policy(
+                    org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN
+                ))
+                .permissionsPolicyHeader(perm -> perm.policy("camera=(), microphone=(), geolocation=()"))
+            )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((request, response, authException) -> {
@@ -68,9 +76,7 @@ public class SecurityConfig {
                     "/api/auth/verify-email",
                     "/api/auth/resend-verification",
                     "/api/auth/forgot-password",
-                    "/api/auth/reset-password",
-                    "/api/auth/otp/**",
-                    "/api/auth/migration/**"
+                    "/api/auth/reset-password"
                 ).permitAll()
                 .requestMatchers(
                     HttpMethod.GET,

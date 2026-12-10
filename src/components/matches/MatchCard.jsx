@@ -103,7 +103,8 @@ export default function MatchCard({ match }) {
         </div>
       </div>
 
-      {(match.status === 'Live' || match.status === 'Completed') && innings && (
+      {((match.status === 'Live' && innings) ||
+        (match.status === 'Completed' && (match.result || innings))) && (
         <div className="match-card__score-line">
           {match.status === 'Live'
             ? `${innings.battingTeamName}: ${innings.runs}/${innings.wickets} (${formatOvers(

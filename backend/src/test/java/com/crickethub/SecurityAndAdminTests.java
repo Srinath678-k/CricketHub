@@ -33,25 +33,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class Phase32SecurityAndAdminTests {
+class SecurityAndAdminTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;
     @Autowired private AdminService adminService;
     @Autowired private GlobalExceptionHandler globalExceptionHandler;
 
-    private User otpUser;
+    private User legacyUser;
 
     @BeforeEach
     void setUp() {
-        otpUser = new User();
-        otpUser.setFullName("OTP Player");
-        otpUser.setUsername("otp_player_32");
-        otpUser.setEmail(null);
-        otpUser.setPhone("+919876543210");
-        otpUser.setPasswordHash("hashed");
-        otpUser.setAccountRole(Role.PLAYER);
-        otpUser = userRepository.save(otpUser);
+        legacyUser = new User();
+        legacyUser.setFullName("Legacy Player");
+        legacyUser.setUsername("legacy_player_32");
+        legacyUser.setEmail(null);
+        legacyUser.setPhone("+919876543210");
+        legacyUser.setPasswordHash("hashed");
+        legacyUser.setAccountRole(Role.PLAYER);
+        legacyUser = userRepository.save(legacyUser);
     }
 
     @Test
@@ -71,9 +71,9 @@ class Phase32SecurityAndAdminTests {
 
     @Test
     void adminServiceGetUsersHandlesNullEmailSafely() {
-        List<UserSummaryDto> all = adminService.getUsers("otp_player_32");
+        List<UserSummaryDto> all = adminService.getUsers("legacy_player_32");
         assertEquals(1, all.size());
-        assertEquals("otp_player_32", all.get(0).username());
+        assertEquals("legacy_player_32", all.get(0).username());
 
         List<UserSummaryDto> unmatched = adminService.getUsers("nonexistent_query_xyz");
         assertTrue(unmatched.isEmpty());
@@ -83,37 +83,37 @@ class Phase32SecurityAndAdminTests {
     @WithMockUser(username = "admin@crickethub.test", roles = {"ADMIN"})
     void adminStatusAndRoleRejectMissingOrInvalidBodies() throws Exception {
         // Missing active field must be rejected with 400 rather than defaulting to false
-        mockMvc.perform(put("/api/admin/users/" + otpUser.getId() + "/status")
+        mockMvc.perform(put("/api/admin/users/" + legacyUser.getId() + "/status")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
             .andExpect(status().isBadRequest());
 
         // Null role must be rejected with 400
-        mockMvc.perform(put("/api/admin/users/" + otpUser.getId() + "/role")
+        mockMvc.perform(put("/api/admin/users/" + legacyUser.getId() + "/role")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": null}"))
             .andExpect(status().isBadRequest());
 
         // Invalid role enum must be rejected with 400
-        mockMvc.perform(put("/api/admin/users/" + otpUser.getId() + "/role")
+        mockMvc.perform(put("/api/admin/users/" + legacyUser.getId() + "/role")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"SUPERUSER\"}"))
             .andExpect(status().isBadRequest());
 
         // Malformed JSON must be rejected with 400
-        mockMvc.perform(put("/api/admin/users/" + otpUser.getId() + "/status")
+        mockMvc.perform(put("/api/admin/users/" + legacyUser.getId() + "/status")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{bad-json"))
             .andExpect(status().isBadRequest());
 
         // Valid status & role updates still work
-        mockMvc.perform(put("/api/admin/users/" + otpUser.getId() + "/status")
+        mockMvc.perform(put("/api/admin/users/" + legacyUser.getId() + "/status")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"active\": false}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.active").value(false));
 
-        mockMvc.perform(put("/api/admin/users/" + otpUser.getId() + "/role")
+        mockMvc.perform(put("/api/admin/users/" + legacyUser.getId() + "/role")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"role\": \"CAPTAIN\"}"))
             .andExpect(status().isOk())

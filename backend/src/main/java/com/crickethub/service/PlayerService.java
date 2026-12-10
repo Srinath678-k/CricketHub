@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +101,14 @@ public class PlayerService {
             created.setUser(user);
             return created;
         });
+        if (req.currentTeamId() != null) {
+            Long existingTeamId = player.getCurrentTeam() != null ? player.getCurrentTeam().getId() : null;
+            if (!req.currentTeamId().equals(existingTeamId)) {
+                throw new AccessDeniedException(
+                    "Players cannot join or switch teams directly. Submit a team join request for captain approval."
+                );
+            }
+        }
         applyRequest(player, req);
         return toDto(playerRepository.save(player));
     }

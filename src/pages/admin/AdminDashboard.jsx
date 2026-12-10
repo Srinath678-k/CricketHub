@@ -182,7 +182,9 @@ export default function AdminDashboard() {
                 </div>
               </div>
               <div className="request-list">
-                {users.map((u) => (
+                {users.length === 0 ? (
+                  <EmptyState title="No Users Found" description="No users match your current search filter." />
+                ) : users.map((u) => (
                   <div key={u.id} className="request-row">
                     <div className="request-row__info">
                       <span className="request-row__title">{u.fullName} (@{u.username})</span>

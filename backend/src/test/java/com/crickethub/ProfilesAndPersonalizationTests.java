@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class Phase16ProfilesAndPersonalizationTests {
+class ProfilesAndPersonalizationTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;
@@ -66,9 +66,9 @@ class Phase16ProfilesAndPersonalizationTests {
     @BeforeEach
     void setUp() {
         user = new User();
-        user.setFullName("Phase16 User");
-        user.setUsername("phase16user");
-        user.setEmail("phase16@crickethub.test");
+        user.setFullName("Profile Test User");
+        user.setUsername("profileuser");
+        user.setEmail("profile_test@crickethub.test");
         user.setPasswordHash(passwordEncoder.encode("SecretPass1!"));
         user = userRepository.save(user);
 
@@ -122,14 +122,14 @@ class Phase16ProfilesAndPersonalizationTests {
     @Test
     void testProfileViewUpdateUploadAndChangePassword() {
         var loaded = profileService.getProfile(user.getId());
-        assertEquals("phase16@crickethub.test", loaded.email());
+        assertEquals("profile_test@crickethub.test", loaded.email());
 
         var updated = profileService.updateProfile(
             user.getId(),
-            new UpdateUserProfileRequest("Updated Name", "phase16new", LocalDate.of(1998, 5, 10), "India", "ODI", "Cricket fan")
+            new UpdateUserProfileRequest("Updated Name", "profileuser_new", LocalDate.of(1998, 5, 10), "India", "ODI", "Cricket fan")
         );
         assertEquals("Updated Name", updated.fullName());
-        assertEquals("phase16@crickethub.test", updated.email());
+        assertEquals("profile_test@crickethub.test", updated.email());
         assertEquals("PLAYER", updated.accountRole());
 
         // Valid PNG magic bytes
@@ -188,7 +188,7 @@ class Phase16ProfilesAndPersonalizationTests {
     }
 
     @Test
-    @WithMockUser(username = "phase16@crickethub.test", roles = "PLAYER")
+    @WithMockUser(username = "profile_test@crickethub.test", roles = "PLAYER")
     void testAuthenticatedProfileEndpointsReturn200() throws Exception {
         mockMvc.perform(get("/api/users/me")).andExpect(status().isOk());
         mockMvc.perform(get("/api/users/me/dashboard")).andExpect(status().isOk());

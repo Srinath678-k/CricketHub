@@ -70,6 +70,7 @@ export default function CreateTeam() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting || uploadingLogo) return;
     setError('');
 
     const name = formValues.name.trim();

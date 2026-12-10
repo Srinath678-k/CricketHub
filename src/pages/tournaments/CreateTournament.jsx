@@ -162,7 +162,7 @@ export default function CreateTournament() {
       setCreatedTournament(created);
     } catch (err) {
       setLogoError(
-        err.normalizedMessage || 'Failed to create tournament. Admin role and running backend required.'
+        err.normalizedMessage || 'Failed to create tournament. Please check your details and try again.'
       );
     } finally {
       setIsSubmitting(false);

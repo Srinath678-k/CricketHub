@@ -118,7 +118,7 @@ export default function NotificationBell() {
             </Link>
             {isAuthenticated && (
               <Link
-                to="/dashboard/notification-settings"
+                to="/dashboard/profile/edit#account"
                 className="auth-link"
                 onClick={() => setOpen(false)}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}

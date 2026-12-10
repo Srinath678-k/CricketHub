@@ -21,7 +21,7 @@ backend/uploads/
 *.mv.db
 *.trace.db
 *.lock.db
-backend/data/*.mv.db
+backend/data/
 *.sql
 
 # Logs

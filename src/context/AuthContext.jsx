@@ -1,20 +1,18 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { setBearerToken } from '../services/apiClient';
+import { hydrateBearerToken, setBearerToken } from '../services/apiClient';
 import { disconnectUserNotifications } from '../services/liveSocketService';
+import { useToast } from './ToastContext';
 import {
   fetchCurrentUser,
   loginUser,
   logoutUser,
   registerUser,
-  requestLoginOtpApi,
-  requestMigrationOtpApi,
-  requestRegistrationOtpApi,
-  verifyLoginOtpApi,
-  verifyMigrationOtpApi,
-  verifyRegistrationOtpApi,
 } from '../services/api/authApi';
 
 const AuthContext = createContext(null);
+const DEMO_EMAIL = (import.meta.env.VITE_DEMO_EMAIL || '').trim();
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD || '';
+const IS_DEMO_CONFIGURED = Boolean(DEMO_EMAIL && DEMO_PASSWORD);
 
 function extractApiError(error, fallbackMessage) {
   return {
@@ -26,8 +24,10 @@ function extractApiError(error, fallbackMessage) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const toast = useToast();
 
   const refreshUser = async () => {
+    hydrateBearerToken();
     try {
       const response = await fetchCurrentUser();
       setUser(response?.data || null);
@@ -70,6 +70,19 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const loginAsDemo = async () => {
+    if (!IS_DEMO_CONFIGURED) {
+      return { ok: false, message: 'Demo account is not configured.' };
+    }
+    const result = await login({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
+    if (result.ok) {
+      toast?.showToast?.('Signed in as Demo User.', 'success');
+    } else {
+      toast?.showToast?.(result.message || 'Demo login failed.', 'error');
+    }
+    return result;
+  };
+
   const register = async (formData) => {
     try {
       const response = await registerUser(formData);
@@ -82,91 +95,6 @@ export function AuthProvider({ children }) {
       return {
         ok: false,
         ...extractApiError(error, 'Registration failed. Please check your details.'),
-      };
-    }
-  };
-
-  const applyAuthSession = (response) => {
-    const payload = response?.data;
-    if (payload?.accessToken) {
-      setBearerToken(payload.accessToken);
-    }
-    setUser(payload?.user || null);
-    return {
-      ok: true,
-      message: response?.message || 'Authenticated successfully.',
-      user: payload?.user || null,
-    };
-  };
-
-  const requestLoginOtp = async (payload) => {
-    try {
-      const response = await requestLoginOtpApi(payload);
-      return { ok: true, data: response?.data || null, message: response?.message };
-    } catch (error) {
-      return {
-        ok: false,
-        ...extractApiError(error, 'Could not send OTP. Please try again.'),
-      };
-    }
-  };
-
-  const verifyLoginOtp = async (payload) => {
-    try {
-      const response = await verifyLoginOtpApi(payload);
-      return applyAuthSession(response);
-    } catch (error) {
-      return {
-        ok: false,
-        ...extractApiError(error, 'Invalid or expired OTP.'),
-      };
-    }
-  };
-
-  const requestRegistrationOtp = async (payload) => {
-    try {
-      const response = await requestRegistrationOtpApi(payload);
-      return { ok: true, data: response?.data || null, message: response?.message };
-    } catch (error) {
-      return {
-        ok: false,
-        ...extractApiError(error, 'Could not send verification OTP. Please check your details.'),
-      };
-    }
-  };
-
-  const verifyRegistrationOtp = async (payload) => {
-    try {
-      const response = await verifyRegistrationOtpApi(payload);
-      return applyAuthSession(response);
-    } catch (error) {
-      return {
-        ok: false,
-        ...extractApiError(error, 'OTP verification failed. Please try again.'),
-      };
-    }
-  };
-
-  const requestMigrationOtp = async (payload) => {
-    try {
-      const response = await requestMigrationOtpApi(payload);
-      return { ok: true, data: response?.data || null, message: response?.message };
-    } catch (error) {
-      return {
-        ok: false,
-        ...extractApiError(error, 'Could not verify existing credentials or send OTP.'),
-      };
-    }
-  };
-
-  const verifyMigrationOtp = async (payload) => {
-    try {
-      const response = await verifyMigrationOtpApi(payload);
-      return applyAuthSession(response);
-    } catch (error) {
-      return {
-        ok: false,
-        ...extractApiError(error, 'Account migration verification failed.'),
       };
     }
   };
@@ -200,19 +128,25 @@ export function AuthProvider({ children }) {
             (team.captainId && team.captainId === user.id)
           );
         },
+        isOrganizerOf: (tournament) => {
+          if (!user || !tournament) return false;
+          if (user.accountRole === 'ADMIN') return true;
+          return Boolean(
+            tournament.organizerId && Number(tournament.organizerId) === Number(user.id)
+          );
+        },
         canScore:
           user?.accountRole === 'ADMIN' ||
           user?.accountRole === 'CAPTAIN' ||
           user?.accountRole === 'SCORER',
         isLoading,
+        isDemoConfigured: IS_DEMO_CONFIGURED,
+        isDemoUser: Boolean(
+          user && DEMO_EMAIL && user.email?.toLowerCase() === DEMO_EMAIL.toLowerCase()
+        ),
         login,
+        loginAsDemo,
         register,
-        requestLoginOtp,
-        verifyLoginOtp,
-        requestRegistrationOtp,
-        verifyRegistrationOtp,
-        requestMigrationOtp,
-        verifyMigrationOtp,
         logout,
         refreshUser,
       }}

@@ -15,6 +15,8 @@ export default function RegisterTournament() {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
+  const [submitting, setSubmitting] = useState(false);
+
   useEffect(() => {
     Promise.all([fetchTournamentById(id), fetchTeams({ size: 50 })])
       .then(([tourData, teamData]) => {
@@ -27,13 +29,14 @@ export default function RegisterTournament() {
 
   const handleRegister = async (e) => {
     e.preventDefault();
-    if (!selectedTeamId || !tournament) return;
+    if (submitting || !selectedTeamId || !tournament) return;
     const existingIds = (tournament.participatingTeams || []).map((t) => t.id);
     if (existingIds.includes(Number(selectedTeamId))) {
       setFeedback({ type: 'error', message: 'This team is already registered.' });
       return;
     }
 
+    setSubmitting(true);
     try {
       const updated = await updateTournamentApi(id, {
         name: tournament.name,
@@ -68,6 +71,8 @@ export default function RegisterTournament() {
       setFeedback({ type: 'success', message: 'Team added to tournament.' });
     } catch (err) {
       setFeedback({ type: 'error', message: err.normalizedMessage || 'Unable to register team.' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -115,8 +120,8 @@ export default function RegisterTournament() {
               ))}
             </select>
           </div>
-          <button type="submit" className="btn btn-primary" style={{ marginTop: '1rem' }}>
-            <UserPlus size={16} /> Register Team
+          <button type="submit" className="btn btn-primary" style={{ marginTop: '1rem' }} disabled={submitting}>
+            <UserPlus size={16} /> {submitting ? 'Registering...' : 'Register Team'}
           </button>
         </form>
       </div>

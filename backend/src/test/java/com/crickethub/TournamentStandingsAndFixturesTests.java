@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Transactional
-class Phase17TournamentStandingsAndFixturesTests {
+class TournamentStandingsAndFixturesTests {
 
     @Autowired private TournamentService tournamentService;
     @Autowired private TournamentFixtureService fixtureService;

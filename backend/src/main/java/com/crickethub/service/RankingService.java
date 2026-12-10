@@ -29,6 +29,7 @@ public class RankingService {
     private final PlayerRankingSnapshotRepository snapshotRepository;
     private final PlayerRepository playerRepository;
 
+    private static final int MAX_CACHE_ENTRIES = 100;
     private final Map<String, Object> cache = new ConcurrentHashMap<>();
 
     public RankingService(
@@ -53,6 +54,9 @@ public class RankingService {
         LocalDate startDate, LocalDate endDate, String sortBy, boolean qualifiedOnly, int page, int size
     ) {
         String key = "BAT:" + format + ":" + tournamentId + ":" + season + ":" + country + ":" + teamId + ":" + startDate + ":" + endDate + ":" + sortBy + ":" + qualifiedOnly + ":" + page + ":" + size;
+        if (cache.size() >= MAX_CACHE_ENTRIES) {
+            cache.clear();
+        }
         return (RankingLeaderboardDto<BattingRankingRowDto>) cache.computeIfAbsent(key, k ->
             battingRankingService.getBattingRankings(format, tournamentId, season, country, teamId, startDate, endDate, sortBy, qualifiedOnly, page, size)
         );

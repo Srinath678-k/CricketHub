@@ -20,9 +20,6 @@ public class ProductionConfigValidator {
     @Value("${spring.datasource.password:}")
     private String dbPassword;
 
-    @Value("${app.otp.dev-mode:false}")
-    private boolean otpDevMode;
-
     @Value("${app.jwt.cookie-secure:true}")
     private boolean cookieSecure;
 
@@ -42,9 +39,6 @@ public class ProductionConfigValidator {
         }
         if (dbPassword == null || dbPassword.isBlank()) {
             throw new IllegalStateException("Production startup blocked: DB_PASSWORD must be configured.");
-        }
-        if (otpDevMode) {
-            throw new IllegalStateException("Production startup blocked: app.otp.dev-mode must be false in prod.");
         }
         if (!cookieSecure) {
             throw new IllegalStateException("Production startup blocked: app.jwt.cookie-secure must be true in prod.");

@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import DemoLoginButton from './DemoLoginButton';
 import '../styles/components.css';
 
 export default function EmptyState({
@@ -8,6 +10,8 @@ export default function EmptyState({
   primaryAction,
   secondaryAction,
 }) {
+  const { isAuthenticated } = useAuth();
+
   return (
     <div className="empty-state" role="status">
       {Icon && (
@@ -17,7 +21,7 @@ export default function EmptyState({
       )}
       <h2 className="empty-state__title">{title}</h2>
       {reason && <p className="empty-state__desc">{reason}</p>}
-      {(primaryAction || secondaryAction) && (
+      {(primaryAction || secondaryAction || !isAuthenticated) && (
         <div className="empty-state__actions">
           {primaryAction &&
             (primaryAction.to ? (
@@ -48,6 +52,10 @@ export default function EmptyState({
                 {secondaryAction.label}
               </button>
             ))}
+
+          {!isAuthenticated && (
+            <DemoLoginButton variant="outline" label="Try Demo Account" />
+          )}
         </div>
       )}
     </div>

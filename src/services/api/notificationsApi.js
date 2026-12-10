@@ -1,6 +1,6 @@
 import { apiClient } from '../apiClient';
 
-export const PHASE15_NOTIFICATION_TYPES = [
+export const NOTIFICATION_CATEGORIES = [
   { value: 'MATCH_STARTING_SOON', label: 'Match Starting Soon' },
   { value: 'MATCH_STARTED', label: 'Match Started' },
   { value: 'WICKET', label: 'Wicket' },

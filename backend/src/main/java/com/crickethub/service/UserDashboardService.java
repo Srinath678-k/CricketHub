@@ -73,10 +73,7 @@ public class UserDashboardService {
             .toList();
 
         List<UserDashboardDto.PlayerPerformanceSummaryDto> playerPerformances = loadPlayerPerformances(following.players());
-        List<NotificationSummaryDto> latestNotifications = notificationService.getUserNotifications(userId, null)
-            .stream()
-            .limit(5)
-            .toList();
+        List<NotificationSummaryDto> latestNotifications = notificationService.getRecentUserNotifications(userId, null, 5);
 
         return new UserDashboardDto(
             profile,
@@ -130,10 +127,7 @@ public class UserDashboardService {
             performances = loadPlayerPerformances(following.players());
         }
         if ("ALL".equals(normalizedFilter)) {
-            tournamentUpdates = notificationService.getUserNotifications(userId, NotificationType.TOURNAMENT_UPDATE.name())
-                .stream()
-                .limit(8)
-                .toList();
+            tournamentUpdates = notificationService.getRecentUserNotifications(userId, NotificationType.TOURNAMENT_UPDATE.name(), 8);
         }
 
         return new PersonalizedFeedDto(
@@ -151,8 +145,10 @@ public class UserDashboardService {
     ) {
         List<UserDashboardDto.PlayerPerformanceSummaryDto> result = new ArrayList<>();
         for (FollowingSummaryDto.FollowedPlayerDto player : players) {
-            List<PlayerInningsStats> stats = statsRepository.findFilteredByPlayer(player.id(), null, null, null);
-            stats.stream().limit(3).forEach(st -> {
+            List<PlayerInningsStats> stats = statsRepository
+                .findCompletedByPlayerPaged(player.id(), null, null, null, null, null, PageRequest.of(0, 3))
+                .getContent();
+            stats.forEach(st -> {
                 Match m = st.getInnings().getMatch();
                 String title = m.getMatchTitle() != null
                     ? m.getMatchTitle()
@@ -201,6 +197,7 @@ public class UserDashboardService {
             m.getTossDecision(),
             m.getResultSummary(),
             m.getWinningTeamName(),
+            m.getPlayerOfTheMatch(),
             m.getDescription()
         );
     }

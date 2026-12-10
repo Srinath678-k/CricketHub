@@ -183,8 +183,16 @@ public class TournamentService {
 
     @Transactional
     public TournamentSummaryDto setTournamentStatus(Long id, String status) {
+        return setTournamentStatus(id, status, null);
+    }
+
+    @Transactional
+    public TournamentSummaryDto setTournamentStatus(Long id, String status, Authentication authentication) {
         Tournament tournament = tournamentRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + id));
+        if (authentication != null) {
+            accessControl.assertTournamentOrganizerOrAdmin(tournament, authentication);
+        }
         String normalized = status.trim().toUpperCase();
         if (!Set.of("UPCOMING", "ONGOING", "COMPLETED", "ARCHIVED", "CANCELLED").contains(normalized)) {
             throw new IllegalArgumentException("Unsupported tournament status: " + status);
@@ -274,8 +282,21 @@ public class TournamentService {
 
     @Transactional
     public TeamRegistrationDto reviewTeamRegistration(Long tournamentId, Long teamId, String status) {
+        return reviewTeamRegistration(tournamentId, teamId, status, null);
+    }
+
+    @Transactional
+    public TeamRegistrationDto reviewTeamRegistration(
+        Long tournamentId,
+        Long teamId,
+        String status,
+        Authentication authentication
+    ) {
         Tournament tournament = tournamentRepository.findById(tournamentId)
             .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
+        if (authentication != null) {
+            accessControl.assertTournamentOrganizerOrAdmin(tournament, authentication);
+        }
         Team team = teamRepository.findById(teamId)
             .orElseThrow(() -> new ResourceNotFoundException("Team not found with id: " + teamId));
 
@@ -373,6 +394,7 @@ public class TournamentService {
             t.getShortCode(),
             t.getLogoUrl(),
             t.getSeason(),
+            t.getOrganizer() != null ? t.getOrganizer().getId() : null,
             t.getOrganizerName(),
             t.getLocation(),
             t.getStartDate(),

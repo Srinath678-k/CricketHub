@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { Info, X } from 'lucide-react';
 import Sidebar from '../components/dashboard/Sidebar';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import MobileBottomNav from '../components/MobileBottomNav';
+import BackendHealthBanner from '../components/BackendHealthBanner';
 import { useAuth } from '../context/AuthContext';
 import '../styles/dashboard.css';
 
@@ -71,7 +73,8 @@ const PAGE_TITLES = {
 
 export default function DashboardLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { user } = useAuth();
+  const [demoBannerDismissed, setDemoBannerDismissed] = useState(false);
+  const { user, isDemoUser } = useAuth();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -93,6 +96,27 @@ export default function DashboardLayout() {
         />
 
         <main className="dashboard-content">
+          {isDemoUser && !demoBannerDismissed && (
+            <div
+              className="auth-alert auth-alert--info"
+              role="status"
+              style={{ marginBottom: '0.85rem', justifyContent: 'space-between', alignItems: 'center' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Info size={16} className="auth-alert__icon" aria-hidden="true" />
+                <span>You&apos;re using the demo account — data may reset anytime.</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss demo notice"
+                onClick={() => setDemoBannerDismissed(true)}
+                style={{ color: 'inherit', background: 'none', border: 'none', cursor: 'pointer', display: 'inline-flex' }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
+          <BackendHealthBanner />
           <Outlet context={{ profile: user }} />
         </main>
       </div>

@@ -186,7 +186,7 @@ public class AuthService {
             return new EmailAuthDtos.EmailStatusResponse(
                 false,
                 false,
-                "SMTP is not configured on the backend. Set MAIL_HOST, MAIL_USERNAME, MAIL_PASSWORD, and MAIL_FROM to send verification emails."
+                "Email delivery is not configured on this server. Please contact an administrator."
             );
         }
 
@@ -215,7 +215,7 @@ public class AuthService {
             return new EmailAuthDtos.EmailStatusResponse(
                 false,
                 false,
-                "SMTP is not configured on the backend. Set MAIL_HOST, MAIL_USERNAME, MAIL_PASSWORD, and MAIL_FROM to send password reset emails."
+                "Email delivery is not configured on this server. Please contact an administrator."
             );
         }
 
@@ -275,7 +275,8 @@ public class AuthService {
             user.getEmail(),
             user.getLocation(),
             user.getAccountRole().name(),
-            user.isActive()
+            user.isActive(),
+            user.getProfilePictureUrl()
         );
     }
 }

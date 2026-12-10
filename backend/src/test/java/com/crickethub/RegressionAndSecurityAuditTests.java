@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class Phase46RegressionAndSecurityAuditTests {
+class RegressionAndSecurityAuditTests {
 
     @Autowired
     private MockMvc mockMvc;

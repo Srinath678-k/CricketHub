@@ -1,9 +1,18 @@
+import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 
-export default function ProtectedRoute({ children }) {
-  const { isAuthenticated, isLoading } = useAuth();
+export default function ProtectedRoute({ children, adminOnly = false }) {
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
+  const toast = useToast();
   const location = useLocation();
+
+  useEffect(() => {
+    if (!isLoading && isAuthenticated && adminOnly && !isAdmin) {
+      toast?.showToast?.("You don't have access to this page.", 'error');
+    }
+  }, [isLoading, isAuthenticated, adminOnly, isAdmin, toast]);
 
   if (isLoading) {
     return (
@@ -16,7 +25,11 @@ export default function ProtectedRoute({ children }) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to="/login" state={{ from: location, showDemoHint: true }} replace />;
+  }
+
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return children;

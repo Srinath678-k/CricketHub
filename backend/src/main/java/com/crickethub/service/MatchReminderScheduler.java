@@ -52,8 +52,7 @@ public class MatchReminderScheduler {
         this.notificationService = notificationService;
     }
 
-    @Scheduled(fixedDelay = 60000)
-    @Transactional
+    @Scheduled(fixedDelay = 60000, initialDelay = 120000)
     public void processUpcomingMatchReminders() {
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();

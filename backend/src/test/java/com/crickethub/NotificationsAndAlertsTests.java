@@ -44,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class Phase15NotificationsAndAlertsTests {
+class NotificationsAndAlertsTests {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;

@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  Bell,
   Camera,
   CheckCircle2,
   ImagePlus,
   KeyRound,
+  Moon,
   Save,
+  Sun,
   Trash2,
   Upload,
   X,
@@ -14,7 +17,13 @@ import {
 import FormInput from '../../components/FormInput';
 import PasswordInput from '../../components/PasswordInput';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
+import { useAuth } from '../../context/AuthContext';
 import { CRICKET_FORMATS, getInitials } from '../../utils/cricketConstants';
+import { applyTheme, getStoredTheme } from '../../utils/theme';
+import {
+  fetchNotificationPreferencesApi,
+  updateNotificationPreferencesApi,
+} from '../../services/api/notificationsApi';
 import {
   changePasswordApi,
   fetchMyProfileApi,
@@ -26,6 +35,17 @@ import {
   uploadProfilePictureApi,
 } from '../../services/api/userProfileApi';
 import '../../styles/profile.css';
+
+const NOTIFICATION_TOGGLES = [
+  { key: 'matchReminders', label: 'Match Reminders', description: 'Reminders before upcoming matches begin.' },
+  { key: 'liveScoreUpdates', label: 'Live Match Alerts', description: 'Notifications when matches start, innings end, and results are finalized.' },
+  { key: 'wicketAlerts', label: 'Wicket Alerts', description: 'Instant alerts whenever a wicket falls.' },
+  { key: 'boundaryAlerts', label: 'Boundary Alerts', description: 'Real-time alerts for fours and sixes.' },
+  { key: 'playerMilestones', label: 'Player Milestones', description: 'Celebrate fifties and centuries.' },
+  { key: 'favoriteTeamAlerts', label: 'Favorite Team Alerts', description: 'Updates for teams you follow.' },
+  { key: 'favoritePlayerAlerts', label: 'Favorite Player Alerts', description: 'Updates for players you follow.' },
+  { key: 'tournamentUpdates', label: 'Tournament Notifications', description: 'Schedule and standings updates.' },
+];
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -42,6 +62,7 @@ function validateImageFile(file, label) {
 }
 
 export default function EditProfile() {
+  const { refreshUser } = useAuth();
   const avatarInputRef = useRef(null);
   const coverInputRef = useRef(null);
 
@@ -81,6 +102,11 @@ export default function EditProfile() {
   });
   const [passwordMessage, setPasswordMessage] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [theme, setTheme] = useState(() => getStoredTheme());
+  const [notifPrefs, setNotifPrefs] = useState(null);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsMessage, setPrefsMessage] = useState('');
+  const [prefsError, setPrefsError] = useState('');
 
   const syncProfileState = (data) => {
     setProfile(data);
@@ -99,12 +125,17 @@ export default function EditProfile() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchMyProfileApi()
-      .then((data) => {
-        if (active && data) syncProfileState(data);
-      })
-      .catch((err) => {
-        if (active) setError(err.normalizedMessage || 'Unable to load profile.');
+    Promise.allSettled([fetchMyProfileApi(), fetchNotificationPreferencesApi()])
+      .then(([profileRes, prefsRes]) => {
+        if (!active) return;
+        if (profileRes.status === 'fulfilled' && profileRes.value) {
+          syncProfileState(profileRes.value);
+        } else if (profileRes.status === 'rejected') {
+          setError(profileRes.reason?.normalizedMessage || 'Unable to load profile.');
+        }
+        if (prefsRes.status === 'fulfilled' && prefsRes.value) {
+          setNotifPrefs(prefsRes.value);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -150,6 +181,7 @@ export default function EditProfile() {
     try {
       const updated = await uploadProfilePictureApi(pendingAvatarFile, setPhotoProgress);
       syncProfileState(updated);
+      await refreshUser?.();
       setPendingAvatarFile(null);
       setPendingAvatarPreview('');
       if (avatarInputRef.current) avatarInputRef.current.value = '';
@@ -175,6 +207,7 @@ export default function EditProfile() {
     try {
       const updated = await removeProfilePictureApi();
       syncProfileState(updated);
+      await refreshUser?.();
       setSaveSuccess('Profile picture removed.');
     } catch (err) {
       setPhotoError(err.normalizedMessage || 'Failed to remove profile picture.');
@@ -242,6 +275,7 @@ export default function EditProfile() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setError('');
     setSaveSuccess('');
     if (!formValues.fullName.trim() || formValues.fullName.trim().length < 2) {
@@ -264,6 +298,7 @@ export default function EditProfile() {
         bio: formValues.bio.trim() || null,
       });
       syncProfileState(updated);
+      await refreshUser?.();
       setSaveSuccess('Profile updated successfully.');
     } catch (err) {
       setError(err.normalizedMessage || 'Unable to update profile.');
@@ -272,8 +307,11 @@ export default function EditProfile() {
     }
   };
 
+  const [savingPassword, setSavingPassword] = useState(false);
+
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
+    if (savingPassword) return;
     setPasswordError('');
     setPasswordMessage('');
     if (!passwordForm.currentPassword || passwordForm.newPassword.length < 8) {
@@ -284,12 +322,15 @@ export default function EditProfile() {
       setPasswordError('New password and confirmation do not match.');
       return;
     }
+    setSavingPassword(true);
     try {
       await changePasswordApi(passwordForm);
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       setPasswordMessage('Password changed successfully.');
     } catch (err) {
       setPasswordError(err.normalizedMessage || 'Unable to change password.');
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -494,7 +535,7 @@ export default function EditProfile() {
 
             <div className="form-field">
               <label htmlFor="profile-phone-ro" className="form-field__label">
-                Mobile Number (Verified)
+                Mobile Number (Optional)
               </label>
               <input
                 id="profile-phone-ro"
@@ -582,61 +623,154 @@ export default function EditProfile() {
         </section>
       </form>
 
-      {/* 4. Change Password */}
-      <form className="dash-panel" onSubmit={handlePasswordSubmit} noValidate>
+      {/* 4. Account (Appearance, Notification Preferences & Change Password) */}
+      <section id="account" className="dash-panel" aria-label="Account Settings">
         <div className="dash-panel__header">
-          <h2 className="dash-panel__title" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <KeyRound size={18} /> Change Password
-          </h2>
+          <h2 className="dash-panel__title">Account</h2>
         </div>
 
-        {passwordError && (
-          <div className="auth-alert auth-alert--error" role="alert">
-            <AlertCircle size={18} className="auth-alert__icon" />
-            <span>{passwordError}</span>
+        <div style={{ marginBottom: '1.5rem' }}>
+          <p className="form-field__label" style={{ marginBottom: '0.5rem' }}>Theme</p>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn ${theme === 'dark' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => {
+                setTheme('dark');
+                applyTheme('dark');
+              }}
+            >
+              <Moon size={16} /> Dark Stadium
+            </button>
+            <button
+              type="button"
+              className={`btn ${theme === 'light' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => {
+                setTheme('light');
+                applyTheme('light');
+              }}
+            >
+              <Sun size={16} /> Light Mode
+            </button>
+          </div>
+        </div>
+
+        {notifPrefs && (
+          <div style={{ marginBottom: '1.75rem' }}>
+            <div className="dash-panel__header" style={{ paddingInline: 0 }}>
+              <h3 className="dash-panel__title" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '1.05rem' }}>
+                <Bell size={17} /> Notification Preferences
+              </h3>
+            </div>
+            {prefsError && (
+              <div className="auth-alert auth-alert--error" role="alert">
+                <AlertCircle size={18} className="auth-alert__icon" />
+                <span>{prefsError}</span>
+              </div>
+            )}
+            {prefsMessage && (
+              <div className="auth-alert auth-alert--success" role="status">
+                <CheckCircle2 size={18} className="auth-alert__icon" />
+                <span>{prefsMessage}</span>
+              </div>
+            )}
+            <div className="request-list" style={{ marginBottom: '0.85rem' }}>
+              {NOTIFICATION_TOGGLES.map((item) => (
+                <label key={item.key} className="request-row" style={{ cursor: 'pointer' }}>
+                  <div className="request-row__info">
+                    <span className="request-row__title">{item.label}</span>
+                    <span className="request-row__meta">{item.description}</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(notifPrefs[item.key])}
+                    onChange={() => {
+                      setNotifPrefs((prev) => ({ ...prev, [item.key]: !prev[item.key] }));
+                      setPrefsMessage('');
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={savingPrefs}
+              onClick={async () => {
+                setSavingPrefs(true);
+                setPrefsError('');
+                setPrefsMessage('');
+                try {
+                  const updated = await updateNotificationPreferencesApi(notifPrefs);
+                  setNotifPrefs(updated);
+                  setPrefsMessage('Notification preferences saved.');
+                } catch (err) {
+                  setPrefsError(err.normalizedMessage || 'Failed to save preferences.');
+                } finally {
+                  setSavingPrefs(false);
+                }
+              }}
+            >
+              <Save size={16} /> {savingPrefs ? 'Saving...' : 'Save Preferences'}
+            </button>
           </div>
         )}
 
-        {passwordMessage && (
-          <div className="auth-alert auth-alert--success" role="status">
-            <CheckCircle2 size={18} className="auth-alert__icon" />
-            <span>{passwordMessage}</span>
+        <form onSubmit={handlePasswordSubmit} noValidate>
+          <div className="dash-panel__header" style={{ paddingInline: 0 }}>
+            <h3 className="dash-panel__title" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '1.05rem' }}>
+              <KeyRound size={18} /> Change Password
+            </h3>
           </div>
-        )}
 
-        <div className="form-grid-2">
-          <PasswordInput
-            id="pwd-current"
-            name="currentPassword"
-            label="Current Password"
-            value={passwordForm.currentPassword}
-            onChange={(e) => setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))}
-            required
-          />
-          <PasswordInput
-            id="pwd-new"
-            name="newPassword"
-            label="New Password (min 8 chars)"
-            value={passwordForm.newPassword}
-            onChange={(e) => setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))}
-            required
-          />
-          <PasswordInput
-            id="pwd-confirm"
-            name="confirmPassword"
-            label="Confirm New Password"
-            value={passwordForm.confirmPassword}
-            onChange={(e) => setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))}
-            required
-          />
-        </div>
+          {passwordError && (
+            <div className="auth-alert auth-alert--error" role="alert">
+              <AlertCircle size={18} className="auth-alert__icon" />
+              <span>{passwordError}</span>
+            </div>
+          )}
 
-        <div style={{ marginTop: '1rem' }}>
-          <button type="submit" className="btn btn-secondary">
-            Update Password
-          </button>
-        </div>
-      </form>
+          {passwordMessage && (
+            <div className="auth-alert auth-alert--success" role="status">
+              <CheckCircle2 size={18} className="auth-alert__icon" />
+              <span>{passwordMessage}</span>
+            </div>
+          )}
+
+          <div className="form-grid-2">
+            <PasswordInput
+              id="pwd-current"
+              name="currentPassword"
+              label="Current Password"
+              value={passwordForm.currentPassword}
+              onChange={(e) => setPasswordForm((p) => ({ ...p, currentPassword: e.target.value }))}
+              required
+            />
+            <PasswordInput
+              id="pwd-new"
+              name="newPassword"
+              label="New Password (min 8 chars)"
+              value={passwordForm.newPassword}
+              onChange={(e) => setPasswordForm((p) => ({ ...p, newPassword: e.target.value }))}
+              required
+            />
+            <PasswordInput
+              id="pwd-confirm"
+              name="confirmPassword"
+              label="Confirm New Password"
+              value={passwordForm.confirmPassword}
+              onChange={(e) => setPasswordForm((p) => ({ ...p, confirmPassword: e.target.value }))}
+              required
+            />
+          </div>
+
+          <div style={{ marginTop: '1rem' }}>
+            <button type="submit" className="btn btn-secondary" disabled={savingPassword}>
+              {savingPassword ? 'Updating...' : 'Update Password'}
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

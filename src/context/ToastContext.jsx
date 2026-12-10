@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 
 const ToastContext = createContext(null);
@@ -17,6 +17,16 @@ export function ToastProvider({ children }) {
       setTimeout(() => dismissToast(id), durationMs);
     }
   }, [dismissToast]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleForbidden = (event) => {
+      const msg = event?.detail?.message || 'You do not have permission to perform this action.';
+      showToast(msg, 'error', 4500);
+    };
+    window.addEventListener('crickethub:forbidden', handleForbidden);
+    return () => window.removeEventListener('crickethub:forbidden', handleForbidden);
+  }, [showToast]);
 
   return (
     <ToastContext.Provider value={{ showToast, dismissToast }}>

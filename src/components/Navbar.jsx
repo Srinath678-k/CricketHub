@@ -9,7 +9,6 @@ import {
   LogOut,
   Menu,
   Search,
-  Settings,
   Trophy,
   User,
   Users,
@@ -17,9 +16,10 @@ import {
 } from 'lucide-react';
 import { useScrolled } from '../hooks/useScrolled';
 import { useAuth } from '../context/AuthContext';
-import { resolveUploadUrl } from '../services/api/userProfileApi';
-import { getInitials } from '../utils/cricketConstants';
+import { fetchMyLiveMatches } from '../services/api/matchesApi';
 import NotificationBell from './NotificationBell';
+import DemoLoginButton from './DemoLoginButton';
+import UserAvatar from './UserAvatar';
 import '../styles/navbar.css';
 import '../styles/notifications.css';
 
@@ -40,7 +40,7 @@ const SECONDARY_LINKS = [
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-  const [avatarBroken, setAvatarBroken] = useState(false);
+  const [myLiveMatch, setMyLiveMatch] = useState(null);
   const profileRef = useRef(null);
   const isScrolled = useScrolled(16);
   const { pathname } = useLocation();
@@ -48,18 +48,29 @@ export default function Navbar() {
   const { isAuthenticated, user, logout } = useAuth();
 
   const displayName = user?.fullName?.trim() || user?.username || 'Account';
-  const avatarSrc = !avatarBroken
-    ? resolveUploadUrl(user?.profilePictureUrl || user?.avatarUrl)
-    : '';
-
-  useEffect(() => {
-    setAvatarBroken(false);
-  }, [user?.profilePictureUrl, user?.avatarUrl]);
 
   useEffect(() => {
     setMobileMenuOpen(false);
     setProfileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMyLiveMatch(null);
+      return;
+    }
+    let active = true;
+    fetchMyLiveMatches()
+      .then((list) => {
+        if (active) setMyLiveMatch(Array.isArray(list) && list.length > 0 ? list[0] : null);
+      })
+      .catch(() => {
+        if (active) setMyLiveMatch(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, pathname]);
 
   useEffect(() => {
     if (!profileMenuOpen) return undefined;
@@ -137,16 +148,17 @@ export default function Navbar() {
 
           {isAuthenticated ? (
             <>
+              {myLiveMatch && (
+                <Link
+                  to={`/matches/${myLiveMatch.matchId}/score`}
+                  className="btn btn-sm btn-primary"
+                  style={{ whiteSpace: 'nowrap' }}
+                  title={`Resume scoring ${myLiveMatch.team1ShortCode || myLiveMatch.team1Name} vs ${myLiveMatch.team2ShortCode || myLiveMatch.team2Name}`}
+                >
+                  ● Live – Continue
+                </Link>
+              )}
               <NotificationBell />
-
-              <Link
-                to="/dashboard/settings"
-                className="nav-icon-btn"
-                aria-label="Settings"
-                title="Settings"
-              >
-                <Settings size={18} />
-              </Link>
 
               <div className="navbar__profile-wrap" ref={profileRef}>
                 <button
@@ -157,13 +169,7 @@ export default function Navbar() {
                   aria-haspopup="menu"
                   aria-label="User account menu"
                 >
-                  <span className="navbar__profile-avatar" aria-hidden="true">
-                    {avatarSrc ? (
-                      <img src={avatarSrc} alt={displayName} onError={() => setAvatarBroken(true)} />
-                    ) : (
-                      getInitials(displayName)
-                    )}
-                  </span>
+                  <UserAvatar user={user} className="navbar__profile-avatar" />
                   <span className="navbar__profile-name">{displayName}</span>
                   <ChevronDown size={15} aria-hidden="true" />
                 </button>
@@ -186,9 +192,6 @@ export default function Navbar() {
                     <Link to="/dashboard/teams" className="navbar__profile-item" role="menuitem">
                       <Users size={15} /> My Teams
                     </Link>
-                    <Link to="/dashboard/settings" className="navbar__profile-item" role="menuitem">
-                      <Settings size={15} /> Settings
-                    </Link>
                     <Link to="/notifications" className="navbar__profile-item" role="menuitem">
                       <Bell size={15} /> Notifications
                     </Link>
@@ -206,6 +209,7 @@ export default function Navbar() {
             </>
           ) : (
             <>
+              <DemoLoginButton variant="small" label="Try Demo" />
               <Link to="/login" className="btn btn-ghost">
                 Login
               </Link>
@@ -217,6 +221,15 @@ export default function Navbar() {
         </div>
 
         <div className="navbar__mobile-utility">
+          {isAuthenticated && myLiveMatch && (
+            <Link
+              to={`/matches/${myLiveMatch.matchId}/score`}
+              className="btn btn-sm btn-primary"
+              style={{ fontSize: '0.75rem', padding: '0.3rem 0.55rem', whiteSpace: 'nowrap' }}
+            >
+              ● Live
+            </Link>
+          )}
           <Link
             to="/search"
             className="nav-icon-btn"
@@ -235,13 +248,9 @@ export default function Navbar() {
               onClick={handleMobileAvatarClick}
               aria-label="Open account menu"
               title={displayName}
-              style={{ border: '1px solid var(--border-subtle)', cursor: 'pointer' }}
+              style={{ border: '1px solid var(--border-subtle)', cursor: 'pointer', padding: 0 }}
             >
-              {avatarSrc ? (
-                <img src={avatarSrc} alt={displayName} onError={() => setAvatarBroken(true)} />
-              ) : (
-                getInitials(displayName)
-              )}
+              <UserAvatar user={user} className="navbar__profile-avatar" style={{ border: 'none' }} />
             </button>
           ) : (
             <Link to="/login" className="btn btn-primary btn-sm">
@@ -308,14 +317,6 @@ export default function Navbar() {
               >
                 Notifications
               </NavLink>
-              <NavLink
-                to="/dashboard/settings"
-                className={({ isActive }) =>
-                  `navbar__mobile-link ${isActive ? 'navbar__mobile-link--active' : ''}`
-                }
-              >
-                Settings
-              </NavLink>
             </>
           )}
         </nav>
@@ -332,6 +333,12 @@ export default function Navbar() {
             </button>
           ) : (
             <>
+              <DemoLoginButton
+                variant="outline"
+                label="Try Demo"
+                style={{ gridColumn: 'span 2' }}
+                onSuccess={() => setMobileMenuOpen(false)}
+              />
               <Link to="/login" className="btn btn-secondary">
                 Login
               </Link>

@@ -20,9 +20,7 @@ public class LoginRateLimiter {
     private final Map<String, Deque<Instant>> attemptsByKey = new ConcurrentHashMap<>();
 
     public void checkAllowed(String key) {
-        if (attemptsByKey.size() >= MAX_TRACKED_KEYS) {
-            evictExpired();
-        }
+        ensureCapacity();
         Deque<Instant> queue = attemptsByKey.computeIfAbsent(key, k -> new ArrayDeque<>());
         Instant cutoff = Instant.now().minusSeconds(WINDOW_SECONDS);
         synchronized (queue) {
@@ -38,13 +36,36 @@ public class LoginRateLimiter {
         }
     }
 
-    public void recordFailure(String key) {
-        if (attemptsByKey.size() >= MAX_TRACKED_KEYS) {
-            evictExpired();
+    public void checkAndRecord(String key, String tooManyMessage) {
+        ensureCapacity();
+        Deque<Instant> queue = attemptsByKey.computeIfAbsent(key, k -> new ArrayDeque<>());
+        Instant now = Instant.now();
+        Instant cutoff = now.minusSeconds(WINDOW_SECONDS);
+        synchronized (queue) {
+            while (!queue.isEmpty() && queue.peekFirst().isBefore(cutoff)) {
+                queue.pollFirst();
+            }
+            if (queue.size() >= MAX_ATTEMPTS) {
+                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, tooManyMessage);
+            }
+            queue.addLast(now);
         }
+    }
+
+    public void recordFailure(String key) {
+        ensureCapacity();
         Deque<Instant> queue = attemptsByKey.computeIfAbsent(key, k -> new ArrayDeque<>());
         synchronized (queue) {
             queue.addLast(Instant.now());
+        }
+    }
+
+    private void ensureCapacity() {
+        if (attemptsByKey.size() >= MAX_TRACKED_KEYS) {
+            evictExpired();
+            if (attemptsByKey.size() >= MAX_TRACKED_KEYS) {
+                attemptsByKey.clear();
+            }
         }
     }
 

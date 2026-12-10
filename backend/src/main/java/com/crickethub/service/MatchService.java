@@ -3,13 +3,16 @@ package com.crickethub.service;
 import com.crickethub.dto.MatchRequest;
 import com.crickethub.dto.MatchStatusRequest;
 import com.crickethub.dto.MatchSummaryDto;
+import com.crickethub.dto.MyLiveMatchDto;
 import com.crickethub.dto.PagedResponse;
+import com.crickethub.entity.Innings;
 import com.crickethub.entity.Match;
 import com.crickethub.entity.Team;
 import com.crickethub.entity.Tournament;
 import com.crickethub.entity.User;
 import com.crickethub.exception.DuplicateResourceException;
 import com.crickethub.exception.ResourceNotFoundException;
+import com.crickethub.repository.InningsRepository;
 import com.crickethub.repository.MatchRepository;
 import com.crickethub.repository.TeamRepository;
 import com.crickethub.repository.TournamentRepository;
@@ -51,18 +54,72 @@ public class MatchService {
     private final MatchRepository matchRepository;
     private final TeamRepository teamRepository;
     private final TournamentRepository tournamentRepository;
+    private final InningsRepository inningsRepository;
     private final AccessControlService accessControl;
 
     public MatchService(
         MatchRepository matchRepository,
         TeamRepository teamRepository,
         TournamentRepository tournamentRepository,
+        InningsRepository inningsRepository,
         AccessControlService accessControl
     ) {
         this.matchRepository = matchRepository;
         this.teamRepository = teamRepository;
         this.tournamentRepository = tournamentRepository;
+        this.inningsRepository = inningsRepository;
         this.accessControl = accessControl;
+    }
+
+    @Transactional(readOnly = true)
+    public List<MyLiveMatchDto> getMyLiveMatches(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return List.of();
+        }
+        List<Match> liveMatches = matchRepository.findByStatusIgnoreCase("LIVE");
+        List<MyLiveMatchDto> result = new ArrayList<>();
+        for (Match match : liveMatches) {
+            if (!accessControl.canScoreMatch(match, authentication)) {
+                continue;
+            }
+            List<Innings> inningsList = inningsRepository.findByMatchIdOrderByInningsNumberAsc(match.getId());
+            Innings active = inningsList.stream()
+                .filter(i -> "IN_PROGRESS".equalsIgnoreCase(i.getStatus()))
+                .findFirst()
+                .orElse(inningsList.isEmpty() ? null : inningsList.get(inningsList.size() - 1));
+            result.add(new MyLiveMatchDto(
+                match.getId(),
+                match.getMatchTitle() != null ? match.getMatchTitle() : match.getTeam1().getName() + " vs " + match.getTeam2().getName(),
+                match.getFormat(),
+                match.getTeam1().getName(),
+                match.getTeam1().getShortCode(),
+                match.getTeam2().getName(),
+                match.getTeam2().getShortCode(),
+                active != null ? active.getBattingTeam().getName() : match.getTeam1().getName(),
+                active != null ? active.getTotalRuns() : 0,
+                active != null ? active.getTotalWickets() : 0,
+                active != null ? active.getOversCompletedFormatted() : "0.0",
+                active != null ? active.getOversLimit() : match.getOvers()
+            ));
+        }
+        return result;
+    }
+
+    @Transactional
+    public MatchSummaryDto setPlayerOfTheMatch(Long id, String playerOfTheMatch, Authentication authentication) {
+        Match match = matchRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Match not found with id: " + id));
+        if (authentication != null) {
+            accessControl.assertMatchScoringAuthorized(match, authentication);
+        }
+        if (!"COMPLETED".equalsIgnoreCase(match.getStatus())) {
+            throw new IllegalArgumentException("Player of the Match can only be selected after the match is completed");
+        }
+        if (playerOfTheMatch == null || playerOfTheMatch.isBlank()) {
+            throw new IllegalArgumentException("Player of the Match name is required");
+        }
+        match.setPlayerOfTheMatch(playerOfTheMatch.trim());
+        return toDto(matchRepository.save(match));
     }
 
     @Transactional(readOnly = true)
@@ -198,6 +255,10 @@ public class MatchService {
         if (req.team1Id().equals(req.team2Id())) {
             throw new IllegalArgumentException("Team 1 and Team 2 cannot be the same team");
         }
+        int matchYear = req.matchDate().getYear();
+        if (matchYear < 2020 || matchYear > 2100) {
+            throw new IllegalArgumentException("Match date year must be 4 digits between 2020 and 2100");
+        }
 
         String formatKey = req.format().trim().toUpperCase(Locale.ENGLISH);
         String canonicalFormat = ALLOWED_FORMATS.get(formatKey);
@@ -295,6 +356,7 @@ public class MatchService {
             m.getTossDecision(),
             m.getResultSummary(),
             m.getWinningTeamName(),
+            m.getPlayerOfTheMatch(),
             m.getDescription()
         );
     }

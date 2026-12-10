@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @Transactional
-class Phase37ScalabilityAndQueryTests {
+class ScalabilityAndQueryTests {
 
     @Autowired private UserRepository userRepository;
     @Autowired private TeamRepository teamRepository;

@@ -60,10 +60,10 @@ class CricketManagementCrudTests {
 
     @Test
     @WithMockUser(roles = "PLAYER")
-    void regularPlayerCannotCreateTeam() throws Exception {
+    void authenticatedPlayerCanCreateTeam() throws Exception {
         TeamRequest req = new TeamRequest(
-            "Player Blocked Team",
-            "PBT",
+            "Player Created Team " + System.nanoTime(),
+            "PCT",
             null,
             "UK",
             "London",
@@ -73,12 +73,13 @@ class CricketManagementCrudTests {
             "T20",
             "Club",
             18,
-            "Should be forbidden"
+            "Created by authenticated player"
         );
         mockMvc.perform(post("/api/teams")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.success").value(true));
     }
 
     @Test

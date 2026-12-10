@@ -20,13 +20,13 @@ import {
 import StatCard from '../../components/dashboard/StatCard';
 import EmptyState from '../../components/EmptyState';
 import LoadingSkeleton from '../../components/LoadingSkeleton';
+import UserAvatar from '../../components/UserAvatar';
 import { useAuth } from '../../context/AuthContext';
-import { fetchMyDashboardApi, fetchUserActivityApi, resolveUploadUrl } from '../../services/api/userProfileApi';
+import { fetchMyDashboardApi, fetchUserActivityApi } from '../../services/api/userProfileApi';
 import { fetchMyPlayerProfileApi } from '../../services/api/playersApi';
-import { fetchMatches } from '../../services/api/matchesApi';
+import { fetchMatches, fetchMyLiveMatches } from '../../services/api/matchesApi';
 import { fetchPlayerStatistics } from '../../services/api/analyticsApi';
 import { fetchCommunityPostsApi } from '../../services/api/communityApi';
-import { getInitials } from '../../utils/cricketConstants';
 import '../../styles/dashboard.css';
 
 export default function Dashboard() {
@@ -35,8 +35,8 @@ export default function Dashboard() {
   const [myPlayer, setMyPlayer] = useState(null);
   const [myStats, setMyStats] = useState(null);
   const [myMatches, setMyMatches] = useState([]);
+  const [myLiveMatches, setMyLiveMatches] = useState([]);
   const [myPostsCount, setMyPostsCount] = useState(0);
-  const [avatarBroken, setAvatarBroken] = useState(false);
   const [recentActivity, setRecentActivity] = useState([]);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState('');
@@ -50,8 +50,9 @@ export default function Dashboard() {
       fetchUserActivityApi(),
       fetchMatches({ size: 30 }),
       fetchCommunityPostsApi({ size: 50 }),
+      fetchMyLiveMatches().catch(() => []),
     ])
-      .then(async ([dashRes, playerRes, actRes, matchesRes, postsRes]) => {
+      .then(async ([dashRes, playerRes, actRes, matchesRes, postsRes, myLiveRes]) => {
         if (!active) return;
         if (dashRes.status === 'fulfilled') {
           setDashboard(dashRes.value);
@@ -81,6 +82,11 @@ export default function Dashboard() {
             (myTeamId && (m.team1Id === myTeamId || m.team2Id === myTeamId))
         );
         setMyMatches(mine.slice(0, 5));
+        setMyLiveMatches(
+          myLiveRes.status === 'fulfilled' && Array.isArray(myLiveRes.value)
+            ? myLiveRes.value
+            : []
+        );
 
         const actList = actRes.status === 'fulfilled' && Array.isArray(actRes.value)
           ? actRes.value
@@ -109,15 +115,6 @@ export default function Dashboard() {
     user?.fullName?.trim() ||
     'CricketHub Player';
 
-  const avatarSrc = !avatarBroken
-    ? resolveUploadUrl(
-        dashboard?.profile?.profilePictureUrl ||
-          dashboard?.profile?.avatarUrl ||
-          user?.profilePictureUrl ||
-          user?.avatarUrl
-      )
-    : '';
-
   const favoriteTeams = dashboard?.favoriteTeams || [];
   const favoritePlayers = dashboard?.favoritePlayers || [];
   const followedTournaments = dashboard?.followedTournaments || [];
@@ -131,13 +128,10 @@ export default function Dashboard() {
       {/* Mobile-First Profile Summary Card (320px - 767px) */}
       <section className="dash-mobile-profile" aria-label="Player Profile Summary">
         <div className="dash-mobile-profile__top">
-          <span className="dash-mobile-profile__avatar" aria-hidden="true">
-            {avatarSrc ? (
-              <img src={avatarSrc} alt={displayName} onError={() => setAvatarBroken(true)} />
-            ) : (
-              getInitials(displayName)
-            )}
-          </span>
+          <UserAvatar
+            user={dashboard?.profile || user}
+            className="dash-mobile-profile__avatar"
+          />
           <div className="dash-mobile-profile__meta">
             <h2 className="dash-mobile-profile__name">{displayName}</h2>
             <p className="dash-mobile-profile__sub">
@@ -215,6 +209,35 @@ export default function Dashboard() {
         <LoadingSkeleton count={3} />
       ) : (
         <>
+          {myLiveMatches.length > 0 && (
+            <section className="dash-panel" aria-label="Continue Scoring" style={{ marginBottom: '1.25rem' }}>
+              <div className="dash-panel__header">
+                <h2 className="dash-panel__title">Continue Scoring</h2>
+                <span className="match-card__status match-status--live">
+                  <span className="match-card__status-dot" aria-hidden="true" />
+                  {myLiveMatches.length} Live
+                </span>
+              </div>
+              <div className="request-list">
+                {myLiveMatches.map((m) => (
+                  <div key={m.matchId} className="request-row">
+                    <div className="request-row__info">
+                      <span className="request-row__title">
+                        {m.team1Name} vs {m.team2Name}
+                      </span>
+                      <span className="request-row__meta">
+                        {m.battingTeamName}: {m.totalRuns}/{m.totalWickets} ({m.oversCompleted} / {m.oversLimit} ov)
+                      </span>
+                    </div>
+                    <Link to={`/matches/${m.matchId}/score`} className="btn btn-sm btn-primary">
+                      <Radio size={14} /> Continue Scoring
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <div className="stats-grid">
             <StatCard label="Favorite Teams" value={favoriteTeams.length} note="Followed clubs" icon={Shield} />
             <StatCard label="Favorite Players" value={favoritePlayers.length} note="Tracked athletes" icon={User} />

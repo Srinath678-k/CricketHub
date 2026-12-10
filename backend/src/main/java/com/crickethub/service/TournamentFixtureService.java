@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -119,8 +120,20 @@ public class TournamentFixtureService {
 
     @Transactional(readOnly = true)
     public FixturePreviewDto previewGeneratedFixtures(Long tournamentId, GenerateFixturesRequest req) {
+        return previewGeneratedFixtures(tournamentId, req, null);
+    }
+
+    @Transactional(readOnly = true)
+    public FixturePreviewDto previewGeneratedFixtures(
+        Long tournamentId,
+        GenerateFixturesRequest req,
+        Authentication authentication
+    ) {
         Tournament tournament = tournamentRepository.findById(tournamentId)
             .orElseThrow(() -> new ResourceNotFoundException("Tournament not found with id: " + tournamentId));
+        if (authentication != null) {
+            accessControl.assertTournamentOrganizerOrAdmin(tournament, authentication);
+        }
         return buildDraftPlan(tournament, req);
     }
 
@@ -340,6 +353,10 @@ public class TournamentFixtureService {
             } else {
                 accessControl.assertMatchScoringAuthorized(match, authentication);
             }
+        }
+        String currentStatus = match.getStatus() != null ? match.getStatus().toUpperCase(Locale.ENGLISH) : "UPCOMING";
+        if ("LIVE".equals(currentStatus) || "COMPLETED".equals(currentStatus)) {
+            throw new IllegalArgumentException("Live or completed fixtures cannot be deleted");
         }
         matchRepository.delete(match);
     }

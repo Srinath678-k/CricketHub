@@ -33,6 +33,9 @@ export default function Scoreboard({ match, innings }) {
   const nonStriker = innings.batsmen?.[innings.nonStrikerIndex];
   const activeBowler = innings.bowlers?.[innings.activeBowlerIndex];
   const currentOverNumber = Math.floor((innings.legalBalls || 0) / 6) + 1;
+  const runsNeeded = innings.target != null ? Math.max(0, innings.target - (innings.runs || 0)) : null;
+  const ballsLeft = innings.target != null ? Math.max(0, (match.overs || 20) * 6 - (innings.legalBalls || 0)) : null;
+  const overBalls = innings.thisOverBalls?.length ? innings.thisOverBalls : innings.recentBalls || [];
 
   return (
     <section className="scoreboard-banner" aria-label="Live Scoreboard">
@@ -75,6 +78,14 @@ export default function Scoreboard({ match, innings }) {
                 <span className="scoreboard-metric__val">{innings.target}</span>
               </div>
               <div className="scoreboard-metric">
+                <span className="scoreboard-metric__label">Need</span>
+                <span className="scoreboard-metric__val">{runsNeeded}</span>
+              </div>
+              <div className="scoreboard-metric">
+                <span className="scoreboard-metric__label">Balls Left</span>
+                <span className="scoreboard-metric__val">{ballsLeft}</span>
+              </div>
+              <div className="scoreboard-metric">
                 <span className="scoreboard-metric__label">RRR</span>
                 <span className="scoreboard-metric__val">{rrr}</span>
               </div>
@@ -110,12 +121,12 @@ export default function Scoreboard({ match, innings }) {
         </div>
       </div>
 
-      <div className="recent-balls-row" aria-label="Recent deliveries">
-        <span className="recent-balls-label">Recent Balls:</span>
-        {innings.recentBalls.length === 0 ? (
+      <div className="recent-balls-row" aria-label="This over deliveries">
+        <span className="recent-balls-label">This over:</span>
+        {overBalls.length === 0 ? (
           <span className="team-card__summary">No deliveries bowled yet</span>
         ) : (
-          innings.recentBalls.map((ball, idx) => (
+          overBalls.map((ball, idx) => (
             <span key={`${ball}-${idx}`} className={getBallChipClass(ball)}>
               {ball}
             </span>

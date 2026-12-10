@@ -5,7 +5,6 @@ export const TOURNAMENT_FORMATS = ['T20', 'ODI', 'Test', 'Turf 10'];
 export const TOURNAMENT_TYPES = ['League', 'Knockout', 'Group stage', 'Group stage followed by knockout'];
 export const PLAYER_ROLES = ['Batter', 'Bowler', 'All-rounder', 'Wicketkeeper'];
 export const BATTING_STYLES = ['Right-hand', 'Left-hand'];
-export const FIXTURE_STAGES = ['LEAGUE', 'GROUP_A', 'GROUP_B', 'QUARTER_FINAL', 'SEMI_FINAL', 'FINAL'];
 
 export function getInitials(name) {
   const parts = String(name || '')

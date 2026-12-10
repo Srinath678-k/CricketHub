@@ -34,3 +34,8 @@ export async function completeMatchApi(matchId) {
   const { data } = await apiClient.post(`/matches/${matchId}/complete`);
   return data?.data;
 }
+
+export async function updateActivePlayersApi(inningsId, payload) {
+  const { data } = await apiClient.patch(`/innings/${inningsId}/active-players`, payload);
+  return data?.data;
+}

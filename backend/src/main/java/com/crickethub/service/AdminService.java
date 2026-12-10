@@ -74,7 +74,8 @@ public class AdminService {
                 u.getEmail(),
                 u.getLocation(),
                 u.getAccountRole().name(),
-                u.isActive()
+                u.isActive(),
+                u.getProfilePictureUrl()
             ))
             .toList();
     }
@@ -92,7 +93,8 @@ public class AdminService {
             saved.getEmail(),
             saved.getLocation(),
             saved.getAccountRole().name(),
-            saved.isActive()
+            saved.isActive(),
+            saved.getProfilePictureUrl()
         );
     }
 
@@ -118,7 +120,8 @@ public class AdminService {
             saved.getEmail(),
             saved.getLocation(),
             saved.getAccountRole().name(),
-            saved.isActive()
+            saved.isActive(),
+            saved.getProfilePictureUrl()
         );
     }
 }

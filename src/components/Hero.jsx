@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Compass, LayoutDashboard, Radio, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import DemoLoginButton from './DemoLoginButton';
 import heroStadiumImg from '../assets/hero-stadium.jpg';
 
 const HERO_HIGHLIGHTS = [
@@ -40,6 +41,7 @@ export default function Hero() {
           </p>
 
           <div className="hero__actions">
+            <DemoLoginButton variant="primary" label="Try Live Demo" />
             <Link to="/matches" className="btn btn-primary btn-lg">
               <Radio size={18} />
               Explore Matches

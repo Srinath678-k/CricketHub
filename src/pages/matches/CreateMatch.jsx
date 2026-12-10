@@ -68,6 +68,7 @@ export default function CreateMatch() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setSubmitError('');
     if (!formValues.team1Id || !formValues.team2Id) {
       setSubmitError('Please select both Team A and Team B.');
@@ -79,6 +80,12 @@ export default function CreateMatch() {
     }
     if (!formValues.matchDate || !formValues.venue.trim()) {
       setSubmitError('Match date and venue are required.');
+      return;
+    }
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(formValues.matchDate);
+    const matchYear = dateMatch ? Number(dateMatch[1]) : 0;
+    if (!dateMatch || matchYear < 2020 || matchYear > 2100) {
+      setSubmitError('Match date year must be 4 digits between 2020 and 2100.');
       return;
     }
     const oversNum = Number(formValues.overs);
@@ -295,6 +302,8 @@ export default function CreateMatch() {
                   label="Match Date"
                   value={formValues.matchDate}
                   onChange={handleChange}
+                  min="2020-01-01"
+                  max="2100-12-31"
                   required
                 />
 
