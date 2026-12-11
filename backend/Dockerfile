@@ -3,11 +3,11 @@ FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 
 COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
+COPY mvnw pom.xml settings.xml ./
+RUN chmod +x mvnw && ./mvnw -s settings.xml dependency:go-offline -B
 
 COPY src/ src/
-RUN ./mvnw package -DskipTests -B
+RUN ./mvnw -s settings.xml package -DskipTests -B
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
