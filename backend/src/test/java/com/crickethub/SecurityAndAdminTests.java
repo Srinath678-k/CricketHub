@@ -1,5 +1,6 @@
 package com.crickethub;
 
+import com.crickethub.config.AdminDataSeeder;
 import com.crickethub.dto.UserSummaryDto;
 import com.crickethub.entity.Role;
 import com.crickethub.entity.User;
@@ -16,6 +17,7 @@ import org.springframework.data.mapping.PropertyReferenceException;
 import org.springframework.data.util.TypeInformation;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +41,7 @@ class SecurityAndAdminTests {
     @Autowired private UserRepository userRepository;
     @Autowired private AdminService adminService;
     @Autowired private GlobalExceptionHandler globalExceptionHandler;
+    @Autowired private PasswordEncoder passwordEncoder;
 
     private User legacyUser;
 
@@ -141,5 +144,45 @@ class SecurityAndAdminTests {
             new MaxUploadSizeExceededException(2_097_152L)
         );
         assertEquals(413, tooLarge.getStatusCode().value());
+    }
+
+    @Test
+    void adminDataSeederIsIdempotentAcrossEmailAndUsernameDuplicates() {
+        long beforeCount = userRepository.count();
+        String initialEmail = "admin_seed_1@crickethub.test";
+        AdminDataSeeder seeder1 = new AdminDataSeeder(
+            userRepository,
+            passwordEncoder,
+            initialEmail,
+            "StrongAdminPass@123"
+        );
+        seeder1.run(null);
+        assertEquals(beforeCount + 1, userRepository.count());
+
+        User seeded = userRepository.findByEmailIgnoreCase(initialEmail).orElseThrow();
+        String originalHash = seeded.getPasswordHash();
+
+        // Repeated restart with same email must not duplicate or overwrite password
+        AdminDataSeeder seederRepeat = new AdminDataSeeder(
+            userRepository,
+            passwordEncoder,
+            initialEmail,
+            "DifferentPassword@999"
+        );
+        seederRepeat.run(null);
+        assertEquals(beforeCount + 1, userRepository.count());
+        assertEquals(originalHash, userRepository.findByEmailIgnoreCase(initialEmail).orElseThrow().getPasswordHash());
+
+        // Restart with a DIFFERENT email when username "admin" already exists must not throw SQL 1062
+        AdminDataSeeder seederDifferentEmail = new AdminDataSeeder(
+            userRepository,
+            passwordEncoder,
+            "admin_seed_2@crickethub.test",
+            "AnotherPassword@999"
+        );
+        seederDifferentEmail.run(null);
+        assertEquals(beforeCount + 1, userRepository.count());
+        assertTrue(userRepository.findByEmailIgnoreCase("admin_seed_2@crickethub.test").isEmpty());
+        assertEquals(originalHash, userRepository.findByUsernameIgnoreCase("admin").orElseThrow().getPasswordHash());
     }
 }

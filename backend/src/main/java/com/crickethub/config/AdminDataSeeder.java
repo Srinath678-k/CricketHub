@@ -42,7 +42,9 @@ public class AdminDataSeeder implements ApplicationRunner {
             return;
         }
         String normalizedEmail = adminEmail.trim().toLowerCase();
-        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
+        if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()
+            || userRepository.existsByUsernameIgnoreCase("admin")) {
+            log.info("Admin account already exists; skipping initial admin seed.");
             return;
         }
         User admin = new User();
@@ -51,6 +53,7 @@ public class AdminDataSeeder implements ApplicationRunner {
         admin.setEmail(normalizedEmail);
         admin.setPasswordHash(passwordEncoder.encode(adminPassword));
         admin.setAccountRole(Role.ADMIN);
+        admin.setEmailVerified(true);
         admin.setActive(true);
         userRepository.save(admin);
         log.info("Seeded initial ADMIN account for {}", normalizedEmail);
